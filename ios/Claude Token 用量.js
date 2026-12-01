@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.01";
+const VERSION = "2026.12.02";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -444,7 +444,8 @@ function counts(d) {
   return {
     waiting: live.filter(x => ["question", "approval", "decide"].includes(x.state)).length,
     unread: live.filter(x => x.state === "unread").length,
-    running: live.filter(x => x.state === "running").length,
+    // A session whose turn ended (e.g. new reply) but still has background tasks running counts as running too.
+    running: live.filter(x => x.state === "running" || x.bg > 0).length,
   };
 }
 function sessionCard(w, x, width, withAsk) {
@@ -465,6 +466,11 @@ function sessionCard(w, x, width, withAsk) {
   label(r, x.title, S(11, 13), C.text).minimumScaleFactor = 0.85;
   r.addSpacer();
   label(r, st[0], S(10, 12), st[1], "bold");
+  if (x.bg > 0 && x.state !== "running") {
+    r.addSpacer(S(4, 6));
+    sym(r, STATE_ICON.running, S(9, 11), C.good, "⚡");
+    label(r, "背景 " + x.bg, S(9, 11), C.good, "bold");
+  }
   if (withAsk && x.ask) { if (BIG) c.addSpacer(2); label(c, x.ask, S(9, 11), C.dim); }
 }
 

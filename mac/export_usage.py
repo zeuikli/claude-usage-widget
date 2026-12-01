@@ -387,6 +387,7 @@ def read_heartbeat():
         return None
 
 
+BG_DONE = re.compile(r"<task-id>([^<]+)</task-id>.*?<status>([^<]+)</status>")
 remote = [0]  # recent sessions reachable through Remote Control, set by live_sessions()
 
 
@@ -418,10 +419,25 @@ def live_sessions():
                 tp = found[0]
                 idle_min = (now.timestamp() - os.path.getmtime(tp)) / 60
                 with open(tp, "rb") as f:
-                    f.seek(max(0, os.path.getsize(tp) - 400_000))
+                    f.seek(max(0, os.path.getsize(tp) - 1_500_000))
                     lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
                 last_asst, pending = None, {}
+                bg = {}  # background Bash/Agent tasks launched in the last day and not yet reported finished
                 for line in lines:
+                    if "<task-notification>" in line:
+                        for tid, st in BG_DONE.findall(line):
+                            if st not in ("running", "started"):
+                                bg.pop(tid, None)
+                    if '"backgroundTaskId"' in line or '"isAsync":true' in line:
+                        try:
+                            d = json.loads(line)
+                            r = d.get("toolUseResult") or {}
+                            tid = r.get("backgroundTaskId") or (r.get("agentId") if r.get("isAsync") else None)
+                            at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
+                            if tid and not d.get("isSidechain") and (now - at).total_seconds() < 86400:
+                                bg[tid] = at
+                        except (ValueError, KeyError, TypeError):
+                            pass
                     if '"type":"assistant"' not in line and '"type":"user"' not in line:
                         continue
                     try:
@@ -445,6 +461,9 @@ def live_sessions():
                                 pending.pop(b.get("tool_use_id"), None)
                     else:
                         ask = ""  # a new user prompt starts a new turn
+                # A task that died with its Claude process never reports back; its output file under the
+                # temp folder is gone after a restart, so only count tasks whose file is still there.
+                running_bg = [t for t in bg if glob.glob("/private/tmp/claude-*/*/%s/tasks/%s.output" % (cli, t))]
                 names = [b.get("name") or "" for b in pending.values()]
                 ended = last_asst is not None and last_asst.get("stop_reason") == "end_turn" and not pending
                 if any(n in ("AskUserQuestion", "ExitPlanMode") for n in names):
@@ -459,9 +478,12 @@ def live_sessions():
                     state = "unread"
             if meta.get("interruptedAwaitingPerson") and state == "idle":
                 state = "decide"
+            bg_n = len(running_bg) if found else 0
+            if state == "idle" and bg_n:
+                state = "running"  # the turn ended but background tasks are still working
             if state == "idle":
                 continue
-            out.append({"title": meta.get("title") or "（未命名）", "state": state, "ask": ask[:80],
+            out.append({"title": meta.get("title") or "（未命名）", "state": state, "ask": ask[:80], "bg": bg_n,
                         "bridge": (meta.get("bridgeSessionIds") or [""])[-1] if (rc or (rc is None and meta.get("remoteControlAutoEligible"))) else "",
                         "at": datetime.datetime.fromtimestamp(last / 1000).astimezone().isoformat(timespec="minutes")})
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the export
