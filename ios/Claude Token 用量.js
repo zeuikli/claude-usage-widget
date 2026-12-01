@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.11.28.1";
+const VERSION = "2026.12.01";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -903,6 +903,53 @@ function pace(x, windowHours) {
   if (left <= 0 || used < 0.25) return null;
   return Math.min(999, Math.round(limitPct(x) / used * windowHours));
 }
+// When the window runs out at the current pace (only meaningful when pace >= 100).
+function runOutAt(x, windowHours) {
+  const used = windowHours - (new Date(x.resets) - Date.now()) / 3600000, pct = limitPct(x);
+  if (pct <= 0 || used <= 0) return null;
+  return new Date(Date.now() + (100 - pct) / (pct / used) * 3600000);
+}
+// The projection is judged on its own scale: 58% at reset is fine, only near 100% is a warning.
+function paceHex(p) { return p >= 100 ? "#d0554a" : p >= 85 ? "#e0a050" : "#5fa55a"; }
+// Bar with today's use solid and the projected use at reset lighter behind it.
+function paceBar(width, now, proj, hex, h) {
+  const dc = newImage(width, h);
+  const fill = (pct, c) => {
+    const f = new Path();
+    f.addRoundedRect(new Rect(0, 0, Math.max(h, width * Math.min(pct, 100) / 100), h), h / 2, h / 2);
+    dc.addPath(f);
+    dc.setFillColor(c);
+    dc.fillPath();
+  };
+  fill(100, C.track);
+  if (proj > 0) fill(proj, new Color(hex, 0.35));
+  if (now > 0) fill(now, new Color(hex));
+  return dc.getImage();
+}
+// 「每週・照目前速度／重置時約 58%／▆▆▃▃░░／夠用，會剩約 42%」
+function paceTile(parent, x, p, windowHours, width) {
+  const hex = paceHex(p), color = new Color(hex), s = card(parent, width);
+  label(s, x.label + "・照目前速度", S(10, 11), C.dim, "bold");
+  s.addSpacer(2);
+  const v = s.addStack();
+  v.bottomAlignContent();
+  label(v, p >= 100 ? "重置前" : "重置時約 ", S(10, 12), C.text, "bold");
+  label(v, p >= 100 ? "會用完" : p + "%", S(18, 21), color, "round");
+  s.addSpacer(4);
+  const bw = width - S(16, 20);
+  addImg(s, paceBar(bw, limitPct(x), p, hex, 6), bw, 6);
+  s.addSpacer(4);
+  let sub = "夠用，會剩約 " + (100 - p) + "%";
+  if (p >= 100) {
+    const t = runOutAt(x, windowHours);
+    if (t) {
+      const df = new DateFormatter();
+      df.dateFormat = t - Date.now() < 86400000 ? "HH:mm" : "M/d HH:mm";
+      sub = "會在 " + df.string(t) + " 左右用完";
+    } else sub = "會在重置前用完";
+  }
+  label(s, sub, S(9, 10), p >= 100 ? C.bad : C.dim);
+}
 
 function limitsPage(w, d, family) {
   w.url = "claude://";
@@ -948,17 +995,20 @@ function limitsPage(w, d, family) {
     t.addSpacer(S(2, 4));
     const rs = resetText(x, true);
     // Large: just the time left (「1 小時 49 分」) so it fits beside the ring; medium keeps 「還有 …」.
-    const left = rs.endsWith("後重置") ? rs.replace("後重置", "") : rs;
+    let left = rs.endsWith("後重置") ? rs.replace("後重置", "") : rs;
+    const minsLeft = x.resets ? Math.round((new Date(x.resets) - Date.now()) / 60000) : 0;
+    if (x.source !== "desktop" && minsLeft >= 1440) left = Math.floor(minsLeft / 1440) + " 天 " + Math.floor(minsLeft % 1440 / 60) + " 小時";
     if (canTick(x)) {
       const lr = t.addStack();
       lr.centerAlignContent();
       if (!BIG) label(lr, "還有 ", S(10, 12), limitColor(p), "bold");
       liveDate(lr, new Date(x.resets), "timer", S(10, 13), limitColor(p), S(10, 13) * 3.8, "bold");
-    } else label(t, x.source === "desktop" ? "舊紀錄" : BIG || !rs.endsWith("後重置") ? left : "還有 " + left, S(10, 12), limitColor(p), "bold");
+    } else label(t, x.source === "desktop" ? "舊紀錄" : BIG || rs === "已重置" ? left : "還有 " + left, S(10, 12), limitColor(p), "bold");
     if (x.resets && x.source !== "desktop") {
       const df = new DateFormatter();
-      df.dateFormat = new Date(x.resets) - Date.now() < 86400000 ? "HH:mm" : "M/d HH:mm";
-      label(t, df.string(new Date(x.resets)) + " 重置", S(9, 11), C.dim);
+      const rt = new Date(x.resets), soon = rt - Date.now() < 86400000;
+      df.dateFormat = "HH:mm";
+      label(t, (soon ? "" : "週" + "日一二三四五六"[rt.getDay()] + " ") + df.string(rt) + " 重置", S(9, 11), C.dim);
     } else if (x.at) label(t, shortTime(x.at), S(9, 11), C.dim);
   });
   const extra = list.filter(x => x.label.startsWith("每週 "));
@@ -973,7 +1023,7 @@ function limitsPage(w, d, family) {
     const tw = Math.floor((cw - 8 * (paces.length - 1)) / paces.length);
     const pr = w.addStack();
     pr.spacing = 8;
-    paces.forEach(([x, p]) => tile(pr, x.label + "照這速度", "約 " + p + "%", p >= 100 ? "會在重置前用完" : "重置時會用到", limitColor(p), tw, 20));
+    paces.forEach(([x, p]) => paceTile(pr, x, p, x.label === "5 小時" ? 5 : 168, tw));
     w.addSpacer(16);
   }
   extra.forEach(x => { limitRow(w, x, cw); });
