@@ -389,6 +389,22 @@ def read_heartbeat():
 
 BG_DONE = re.compile(r"<task-id>([^<]+)</task-id>.*?<status>([^<]+)</status>")
 remote = [0]  # recent sessions reachable through Remote Control, set by live_sessions()
+archived = [0]  # sessions archived in the Claude app with activity in the last 7 days, set by live_sessions()
+
+
+def seen_on_phone(meta):
+    """The person drives this session from the phone (Remote Control): the Mac's focus time says nothing about
+    whether a reply was read, so a reply that follows their last phone message counts as seen there."""
+    frame = meta.get("latestUserFrameAt") or 0
+    return bool(meta.get("steeredByRemoteClient")) and frame > (meta.get("lastFocusedAt") or 0)
+
+
+def display_title(title):
+    """Put a fork marker first, so a title cut short on the widget still shows it is a fork."""
+    t = (title or "").strip() or "（未命名）"
+    if t.endswith("(fork)"):
+        t = "fork・" + t[:-len("(fork)")].rstrip()
+    return t
 
 
 def live_sessions():
@@ -399,6 +415,7 @@ def live_sessions():
     """
     out = []
     remote[0] = 0
+    archived[0] = 0
     base = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
     now_ms = now.timestamp() * 1000
     for meta_path in glob.glob(base + "/*/*/local_*.json"):
@@ -406,7 +423,10 @@ def live_sessions():
             with open(meta_path) as f:
                 meta = json.load(f)
             last = meta.get("lastActivityAt") or 0
-            if meta.get("isArchived") or now_ms - last > 7 * 86400e3:
+            if now_ms - last > 7 * 86400e3:
+                continue
+            if meta.get("isArchived"):
+                archived[0] += 1  # not listed, only counted so the page can say archived sessions are left out
                 continue
             # Remote Control: switched on for this session, or left at the default and eligible for it.
             rc = meta.get("remoteControlUserEnabled")
@@ -474,7 +494,8 @@ def live_sessions():
                     state = "running"
                 elif ended and ask:
                     state = "decide"
-                elif ended and (meta.get("lastFocusedAt") or 0) < (meta.get("lastTurnEdgeAt") or 0):
+                elif ended and (meta.get("lastFocusedAt") or 0) < (meta.get("lastTurnEdgeAt") or 0) \
+                        and not seen_on_phone(meta):
                     state = "unread"
             if meta.get("interruptedAwaitingPerson") and state == "idle":
                 state = "decide"
@@ -483,7 +504,7 @@ def live_sessions():
                 state = "running"  # the turn ended but background tasks are still working
             if state == "idle":
                 continue
-            out.append({"title": meta.get("title") or "（未命名）", "state": state, "ask": ask[:80], "bg": bg_n,
+            out.append({"title": display_title(meta.get("title")), "state": state, "ask": ask[:80], "bg": bg_n,
                         "bridge": (meta.get("bridgeSessionIds") or [""])[-1] if (rc or (rc is None and meta.get("remoteControlAutoEligible"))) else "",
                         "at": datetime.datetime.fromtimestamp(last / 1000).astimezone().isoformat(timespec="minutes")})
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the export
@@ -601,7 +622,7 @@ if os.path.isdir(widget_dir):
                          speed=sorted(([k, len(v["e2e"])] + [round(sorted(v[x])[len(v[x]) // 2], 1) if v[x] else None
                                                               for x in ("e2e", "gen", "ttft", "think", "tool")]
                                        for k, v in speed.items() if len(v["e2e"]) >= 30), key=lambda x: -x[1])),
-        "live": live_sessions(), "remote_sessions": remote[0], "limits": plan_limits(),
+        "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0], "limits": plan_limits(),
         "heartbeat": read_heartbeat()})
     # Written in place by the LaunchAgent. Under launchd, opening or renaming onto an iCloud Drive file
     # that another process (an interactive shell) created blocks indefinitely, so only the agent writes it;

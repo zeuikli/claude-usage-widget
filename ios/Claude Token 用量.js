@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.02";
+const VERSION = "2026.12.05";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -779,7 +779,11 @@ function statusPage(w, d, family) {
   const max = family === "large" ? 4 : 2;
   if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
   live.slice(0, max).forEach(x => { sessionCard(w, x, cw, family === "large"); w.addSpacer(family === "large" ? 8 : 4); });
-  if (live.length > max) label(w, "還有 " + (live.length - max) + " 個", family === "large" ? 11 : 9, C.dim);
+  // Sessions archived in the Claude app are left out of the counts; say so, so they are not missed or wondered about.
+  const more = [];
+  if (live.length > max) more.push("還有 " + (live.length - max) + " 個");
+  if (d.archived_sessions > 0) more.push("已封存 " + d.archived_sessions + " 個不列入");
+  if (more.length) label(w, more.join("・"), family === "large" ? 11 : 9, C.dim);
   w.addSpacer();
   if (family === "large") {
     heartbeatLine(w, d, 12, !heartbeat(d).ok);  // problems: the first one only, so the line fits
