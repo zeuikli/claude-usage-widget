@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.10";
+const VERSION = "2026.12.05.11";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1700,21 +1700,34 @@ function elapsedText(iso) {
   return m < 60 ? m + " 分" : Math.floor(m / 60) + " 小時 " + (m % 60) + " 分";
 }
 function bgTaskRow(w, t, width, withSession) {
-  const c = card(w, width, S([5, 8, 5, 8], [7, 10, 7, 10]));
+  const big = withSession, c = card(w, width, S([6, 8, 6, 8], [9, 11, 9, 11]));
   const r = c.addStack();
   r.centerAlignContent();
-  sym(r, BG_ICON[t.kind] || "bolt.fill", S(9, 11), C.good, "⚡");
+  sym(r, BG_ICON[t.kind] || "bolt.fill", S(10, 13), C.good, "⚡");
   r.addSpacer(gap(S(4, 6)));
-  label(r, t.label || BG_KIND[t.kind] || "背景工作", S(10, 12), C.text).minimumScaleFactor = 0.8;
+  const title = label(r, t.label || BG_KIND[t.kind] || "背景工作", S(11, 14), C.text, big ? "bold" : null);
+  title.minimumScaleFactor = 0.9;
+  if (big) title.lineLimit = 2;
   r.addSpacer();
   // A Workflow shows how many of its agents are done; everything else how long it has run.
-  const right = t.agents_total ? t.agents_done + "／" + t.agents_total + " 個代理" : elapsedText(t.started);
-  label(r, right, S(9, 11), C.good, "bold");
-  if (withSession) {
-    const ph = t.workflow && t.workflow.phase ? "・階段 " + t.workflow.phase : "";
-    const sub = (BG_KIND[t.kind] || "") + "・" + t.session + ph + (t.agents_total && t.started ? "・已跑 " + elapsedText(t.started) : "");
-    label(c, sub, S(9, 10), C.dim);
+  if (!t.agents_total) label(r, elapsedText(t.started), S(11, 14), C.good, "bold");
+  else if (!big) label(r, t.agents_done + "／" + t.agents_total, S(11, 13), C.good, "bold");
+  if (!big) return;
+  const inner = width - 22;
+  if (t.agents_total) {
+    // Large: the Workflow's bar with its agent count beside it.
+    c.addSpacer(gap(6));
+    const br = c.addStack();
+    br.centerAlignContent();
+    addImg(br, progress(inner - 64, Math.round(t.agents_done / Math.max(1, t.agents_total) * 100), C.good, 6), inner - 64, 6);
+    br.addSpacer();
+    label(br, t.agents_done + "／" + t.agents_total, 15, C.good, "bold");
   }
+  c.addSpacer(gap(4));
+  label(c, (BG_KIND[t.kind] || "背景工作") + "・" + t.session, 12, C.dim);
+  const more = [t.workflow && t.workflow.phase ? "階段 " + t.workflow.phase : "", t.agents_total && t.started ? "已跑 " + elapsedText(t.started) : ""]
+    .filter(Boolean).join("・");
+  if (more) label(c, more, 12, C.dim);
 }
 function backgroundPage(w, d, family) {
   w.url = "claude://";
@@ -1746,29 +1759,36 @@ function backgroundPage(w, d, family) {
   if (d.agents) items.push(["代理在跑", agentsRunning(d) + " 個", big ? "今天 " + num(d.agents.today) + "・30 天 " + num(d.agents.d30) : "", C.actual]);
   tiles(w, items, cw, big ? 22 : 16);
   w.addSpacer(gap(big ? 12 : 6));
-  // Large: room for five tasks, or three when the 剛完成 list below needs space.
-  const max = big ? (recent.length ? (shortLarge() ? 2 : 3) : (shortLarge() ? 3 : 5)) : 2;
+  // Large: the rows are taller now (bigger text, two detail lines), so two or three fit, fewer on a short widget.
+  const max = big ? (recent.length ? (shortLarge() ? 1 : 2) : (shortLarge() ? 2 : 3)) : 2;
   if (!tasks.length) label(w, "目前沒有在跑的背景工作", big ? 13 : 11, C.dim);
   tasks.slice(0, max).forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(gap(big ? 6 : 4)); });
-  if (tasks.length > max) label(w, "還有 " + (tasks.length - max) + " 個", big ? 11 : 9, C.dim);
+  // 「還有 N 個在跑」: the 在跑 tile already counts them on medium; on large it shares the 剛完成 heading's line.
+  const more = tasks.length > max ? "還有 " + (tasks.length - max) + " 個在跑" : "";
+  if (big && more && !recent.length) label(w, more, 12, C.dim);
   if (big && recent.length) {
     w.addSpacer(gap(6));
-    label(w, "剛完成", 12, C.dim, "bold");
-    w.addSpacer(gap(4));
-    recent.slice(0, 2).forEach(t => {
+    const hr = w.addStack();
+    hr.centerAlignContent();
+    label(hr, "剛完成", 13, C.dim, "bold");
+    hr.addSpacer();
+    if (more) label(hr, more, 12, C.dim);
+    w.addSpacer(gap(5));
+    recent.slice(0, shortLarge() || tasks.length > 1 ? 2 : 3).forEach(t => {
       const r = w.addStack();
       r.centerAlignContent();
       const ok = t.status === "completed";
-      sym(r, ok ? "checkmark.circle.fill" : "xmark.circle.fill", 11, ok ? C.good : C.bad, ok ? "✓" : "✗");
-      r.addSpacer(gap(5));
-      label(r, t.label || BG_KIND[t.kind] || "背景工作", 11, C.text);
+      sym(r, ok ? "checkmark.circle.fill" : "xmark.circle.fill", 13, ok ? C.good : C.bad, ok ? "✓" : "✗");
+      r.addSpacer(gap(6));
+      label(r, t.label || BG_KIND[t.kind] || "背景工作", 13, C.text).minimumScaleFactor = 0.9;
       r.addSpacer();
-      label(r, shortTime(t.ended).split(" ")[1], 10, C.dim);
-      w.addSpacer(gap(3));
+      label(r, shortTime(t.ended).split(" ")[1], 12, ok ? C.dim : C.bad);  // the red ✗ already says it failed
+      w.addSpacer(gap(4));
     });
   }
   w.addSpacer();
-  heartbeatLine(w, d, big ? 11 : 9, true);
+  // Large with a 剛完成 list: the room goes to the list instead of the connection line.
+  if (!(big && recent.length)) heartbeatLine(w, d, big ? 11 : 9, true);
 }
 
 // ---- 時間：哪個 session 跑最久、現在這回合跑多久、回合與工作時間 ----
