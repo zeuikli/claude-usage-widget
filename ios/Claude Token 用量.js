@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.8";
+const VERSION = "2026.12.05.9";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1846,32 +1846,66 @@ function sessionTimePage(w, d, family) {
 }
 
 // ---- 流程：Workflow（多代理工作流程）跑到哪個階段、哪些代理在跑 ----
-function phaseLine(wf) {
-  // 「✓ Implement・✓ Review・● Fix 2/4・○ Arbitrate」
-  return (wf.phases || []).map(p => (p.total && p.done >= p.total ? "✓ " : p.name === wf.phase ? "● " : p.total ? "● " : "○ ") +
-    p.name + (p.total && p.done < p.total ? " " + p.done + "/" + p.total : "")).join("・");
-}
 function workflowCard(w, t, width, big) {
-  const wf = t.workflow || {}, c = card(w, width, S([6, 8, 6, 8], [8, 10, 8, 10]));
+  const wf = t.workflow || {}, c = card(w, width, S([6, 8, 6, 8], [9, 11, 9, 11]));
   const r = c.addStack();
   r.centerAlignContent();
-  sym(r, BG_ICON.workflow, S(9, 11), C.good, "⚡");
+  sym(r, BG_ICON.workflow, S(10, 13), C.good, "⚡");
   r.addSpacer(gap(S(4, 6)));
-  label(r, t.label || "Workflow", S(10, 12), C.text, "bold").minimumScaleFactor = 0.75;
-  r.addSpacer();
-  label(r, (t.agents_done || 0) + "／" + (t.agents_total || 0), S(10, 12), C.good, "bold");
-  c.addSpacer(gap(S(3, 4)));
-  addImg(c, progress(width - S(16, 20), Math.round((t.agents_done || 0) / Math.max(1, t.agents_total || 0) * 100), C.good, S(4, 5)),
-    width - S(16, 20), S(4, 5));
-  c.addSpacer(gap(S(3, 4)));
+  const title = label(r, t.label || "Workflow", S(12, 14), C.text, "bold");
+  title.minimumScaleFactor = 0.9;
+  title.lineLimit = 2;
+  c.addSpacer(gap(S(5, 7)));
+  // The bar with the agent count beside it (the count no longer competes with a long title).
+  const inner = width - S(16, 22);
+  const br = c.addStack();
+  br.centerAlignContent();
+  addImg(br, progress(inner - S(56, 64), Math.round((t.agents_done || 0) / Math.max(1, t.agents_total || 0) * 100), C.good, S(5, 6)),
+    inner - S(56, 64), S(5, 6));
+  br.addSpacer();
+  label(br, (t.agents_done || 0) + "／" + (t.agents_total || 0), S(12, 15), C.good, "bold");
+  c.addSpacer(gap(S(4, 6)));
   const at = (wf.phase ? "階段 " + wf.phase : "") + (t.started ? "・已跑 " + elapsedText(t.started) : "") +
     (wf.failed ? "・" + wf.failed + " 個沒結果" : "");
-  label(c, at.replace(/^・/, ""), S(9, 10), wf.failed ? C.warn : C.dim);
-  if (big) {
-    if ((wf.phases || []).length) { c.addSpacer(gap(2)); label(c, phaseLine(wf), 9, C.dim).lineLimit = 2; }
-    if ((wf.running || []).length) { c.addSpacer(gap(2)); label(c, "在跑：" + wf.running.slice(0, 4).join("、") + (wf.running.length > 4 ? " 等 " + wf.running.length + " 個" : ""), 9, C.good); }
-    label(c, t.session, 9, C.dim);
+  label(c, at.replace(/^・/, ""), S(11, 12), wf.failed ? C.warn : C.dim);
+  if (!big) {
+    // Medium: the current phase's own progress, the next phase, and the agents running now.
+    const ps = wf.phases || [], k = ps.findIndex(p => p.name === wf.phase), cur = ps[k], next = ps[k + 1];
+    if (cur && !shortMedium()) {
+      c.addSpacer(gap(3));
+      label(c, cur.name + " " + cur.done + "／" + cur.total + (next ? "・下一階段 " + next.name : "") +
+        ((wf.running || []).length ? "・在跑 " + wf.running.slice(0, 2).join("、") : ""), 11, C.good);
+    }
+    return;
   }
+  // Large: one row per phase (✓ done, ● running, ○ not started) with its own bar, then the running agents.
+  const phases = (wf.phases || []).slice(0, shortLarge() ? 4 : 6);
+  if (phases.length) {
+    c.addSpacer(gap(8));
+    phases.forEach(p => {
+      const pr = c.addStack();
+      pr.centerAlignContent();
+      const done = p.total && p.done >= p.total, now = !done && p.total;
+      label(pr, done ? "✓" : now ? "●" : "○", 12, done ? C.good : now ? C.actual : C.dim, "bold");
+      pr.addSpacer(gap(6));
+      const nm = pr.addStack();
+      nm.size = new Size(Math.round(inner * 0.36), 0);
+      label(nm, p.name, 12, now ? C.text : C.dim, now ? "bold" : null);
+      pr.addSpacer(gap(6));
+      const bw = Math.round(inner * 0.36);
+      addImg(pr, progress(bw, p.total ? Math.round(p.done / p.total * 100) : 0, done ? C.good : C.actual, 5), bw, 5);
+      pr.addSpacer();
+      label(pr, p.total ? p.done + "／" + p.total : "—", 12, C.dim);
+      c.addSpacer(gap(4));
+    });
+  }
+  const run = wf.running || [];
+  if (run.length) {
+    c.addSpacer(gap(4));
+    label(c, "在跑：" + run.slice(0, 3).join("、") + (run.length > 3 ? " 等 " + run.length + " 個" : ""), 12, C.good);
+  }
+  c.addSpacer(gap(3));
+  label(c, t.session, 11, C.dim);
 }
 function workflowPage(w, d, family) {
   w.url = "claude://";
@@ -1888,7 +1922,9 @@ function workflowPage(w, d, family) {
       if (done.length) label(w, "一小時內完成 " + done.length + " 個", 10, C.dim);
       return;
     }
-    label(w, t.label || "Workflow", 10, C.text, "bold").lineLimit = 2;
+    const tt = label(w, t.label || "Workflow", 11, C.text, "bold");
+    tt.lineLimit = 2;
+    tt.minimumScaleFactor = 0.9;
     w.addSpacer(gap(3));
     label(w, (t.agents_done || 0) + "／" + (t.agents_total || 0) + " 個代理", 18, C.good, "round");
     addImg(w, progress(smallWidth(), Math.round((t.agents_done || 0) / Math.max(1, t.agents_total || 0) * 100), C.good, 5), smallWidth(), 5);
@@ -1902,7 +1938,8 @@ function workflowPage(w, d, family) {
   header(w, d, "Workflow");
   w.addSpacer(gap(6));
   if (!flows.length) label(w, "目前沒有在跑的 Workflow", big ? 13 : 11, C.dim);
-  const max = big ? 2 : 1;
+  // One flow per widget: the large card lists every phase, so a second one would not fit.
+  const max = 1;
   flows.slice(0, max).forEach((t, i) => { if (i) w.addSpacer(gap(6)); workflowCard(w, t, cw, big); });
   if (flows.length > max) { w.addSpacer(gap(4)); label(w, "還有 " + (flows.length - max) + " 個流程", big ? 11 : 9, C.dim); }
   if (big && done.length) {
