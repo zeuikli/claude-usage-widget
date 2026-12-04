@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.2";
+const VERSION = "2026.12.05.3";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -706,6 +706,7 @@ const TOOL_NAMES = {
   control: "操作模擬器", Monitor: "盯著背景工作", Agent: "派出子代理", SubagentHandback: "子代理交回",
   WebSearch: "上網搜尋", WebFetch: "讀網頁", ToolSearch: "找工具", TaskStop: "停止背景工作",
   Artifact: "發布頁面", Skill: "叫用技能", advisor: "請教顧問",
+  Workflow: "多代理流程", SendMessage: "傳訊息給代理", AskUserQuestion: "問你問題", ReadNotifications: "讀通知",
 };
 function morePage(w, d, family) {
   if (!d.tools) return oldData(w, "Claude 花絮", d);
@@ -825,7 +826,8 @@ function petMood(d) {
   const h = new Date().getHours();
   if (mins > 90) return { mood: "sleepy", text: "Mac 好像睡著了，我也有點睏……" };
   if (c.waiting) return { mood: "call", text: "主人～有 " + c.waiting + " 個 session 在等你回應！" };
-  if (c.running) return { mood: "work", text: c.running + " 個 session 努力中，我在旁邊加油" };
+  if (c.running) return { mood: "work", text: c.running + " 個 session 努力中" +
+    (c.bgTasks ? "（背景 " + c.bgTasks + " 個）" : "") + "，我在旁邊加油" };
   if (c.unread) return { mood: "happy", text: "有 " + c.unread + " 個新回覆，快來看看～" };
   if (h < 6) return { mood: "sleep", text: "大家都休息了……Zzz" };
   return { mood: "chill", text: "今天也一起加油吧！" };
@@ -916,6 +918,7 @@ function petPage(w, d, family) {
       w.addSpacer(6);
       rows.forEach((x, i) => { if (i) w.addSpacer(8); sessionCard(w, x, cw, false); });
     } else label(w, "沒有在跑或等你的 session，小克在發呆。", 13, C.dim);
+    if (d.archived_sessions > 0) { w.addSpacer(4); label(w, "已封存 " + d.archived_sessions + " 個不列入", 11, C.dim); }
     w.addSpacer();
     const f = w.addStack();
     f.centerAlignContent();
@@ -1200,7 +1203,7 @@ function lockPage(w, d, family) {
     if (five) parts.push("5h " + p5 + "%");
     if (week) parts.push("週 " + limitPct(week) + "%");
     if (c.waiting) parts.push("等你 " + c.waiting);
-    else if (c.running) parts.push("跑 " + c.running);
+    else if (c.running) parts.push("跑 " + c.running + (c.bgTasks ? "・背景 " + c.bgTasks : ""));
     label(w, "✻ " + (parts.length ? parts.join("・") : fmt(d.today.actual) + " token"), 12, white);
     return;
   }
@@ -1260,7 +1263,8 @@ function spokenSummary(d) {
   });
   const c = counts(d);
   if (c.waiting) parts.push("有 " + c.waiting + " 個 session 在等你回應");
-  if (c.running) parts.push(c.running + " 個 session 在執行");
+  if (c.running) parts.push(c.running + " 個 session 在執行" + (c.bgTasks ? "，背景工作 " + c.bgTasks + " 個（" + bgKindText(c.bgKinds) + "）" : ""));
+  if (d.archived_sessions > 0) parts.push("已封存 " + d.archived_sessions + " 個不列入");
   if (!c.waiting && !c.running) parts.push("目前沒有 session 在跑");
   parts.push("今天用了 " + fmt(d.today.actual) + " token");
   return "Claude 狀態：" + parts.join("；") + "。";
