@@ -12,6 +12,7 @@
   - iPad／Mac 特大尺寸用滿整個寬度。
 - 預覽器：`&device=iphone15|ipad11|ipadmini|mac` 切換裝置尺寸，並模擬 `Device.isPad()`、`systemName()`。
 - README 截圖全部重截（50 張），新增 Workflow 頁、iPad 與 Mac 的示範圖。
+- 設定頁截圖更新成 13 頁（預覽器新增 `&settings=1` 模擬 Scriptable 的設定表格，`&rows=N` 只畫前 N 列）。
 - 驗證：預覽器檢查 13 頁 × 5 種裝置 × 小中大（另加 iPad／Mac 特大）都沒有超出；逐張看過 iPad mini、iPad、Mac 的中、大尺寸截圖；本機實跑匯出，正在跑的 Workflow 讀到 6 個階段（含還沒開始的 3 個）與 2 個在跑的代理。
 
 ## 2026.12.05.7

@@ -218,9 +218,9 @@ iOS 會依鎖定畫面配色自動上色，所以實際顏色跟著你的桌布�
 
 在 Scriptable 點「Claude Token 用量」會打開設定頁，所有選項都存在 iCloud，小工具與 App 共用：
 
-<img src="docs/images/app/settings-preview.png" width="320" alt="設定頁的預覽區：每頁各有小、中、大三個按鈕">
+<img src="docs/images/app/settings-preview.png" width="320" alt="設定頁的預覽區：13 頁各有小、中、大三個按鈕，下面是鎖定畫面">
 
-（iPhone 實機截圖）
+（預覽器模擬的設定頁：`tools/preview/?data=sample.json&settings=1&rows=16`；實機外觀以 Scriptable 為準）
 
 
 | 區塊 | 選項 |
@@ -308,7 +308,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
   ```
 
   用瀏覽器開 `http://127.0.0.1:8765/?data=sample.json`（示範資料），一次看 10 頁 × 3 尺寸（加 `&lock=1` 看鎖定畫面）；
-  `&pages=狀態,寵物` 只看指定頁；`&device=ipad11`（或 `iphone15`、`ipadmini`、`mac`）換成其他裝置的小工具尺寸；`&pages=寵物&only=large&shot=1` 只畫一個小工具（README 的圖就是這樣截的）。想看自己的資料，把 iCloud 的 `claude-usage.json` 複製到 `tools/preview/`，網址拿掉 `?data=sample.json`。
+  `&pages=狀態,寵物` 只看指定頁；`&device=ipad11`（或 `iphone15`、`ipadmini`、`mac`）換成其他裝置的小工具尺寸；`&settings=1` 畫出在 Scriptable 裡執行腳本時的設定頁（`&rows=16` 只畫預覽區段）；`&pages=寵物&only=large&shot=1` 只畫一個小工具（README 的圖就是這樣截的）。想看自己的資料，把 iCloud 的 `claude-usage.json` 複製到 `tools/preview/`，網址拿掉 `?data=sample.json`。
   超出邊框的會標紅框。預覽器的尺寸是在 402pt 寬的 iPhone 量的（中、大 360pt 寬，大尺寸 359pt 高），
   實機字寬會略有差異，最後以手機為準。
 - 改完把 `.js` 覆蓋到 iCloud 的 Scriptable 資料夾（或貼進 Scriptable），在 Scriptable 裡執行一次即生效。

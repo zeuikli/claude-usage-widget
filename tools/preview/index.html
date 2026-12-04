@@ -165,6 +165,39 @@ const fams = Q.get("only") ? [Q.get("only")] : Q.get("lock") ? ["accessoryCircul
   : ["small", "medium", "large"];
 if (Q.get("shot")) { document.body.style.cssText = "margin:0;padding:12px;background:#e6e3dc;display:inline-block";
   document.getElementById("grid").style.cssText = "display:block"; }
+// ?settings=1: the settings page (what running the script inside Scriptable shows), drawn as an iOS list.
+if (Q.get("settings")) {
+  class UITableCell { constructor(kind, a, b) { this.kind = kind; this.a = a; this.b = b; this.widthWeight = 0; }
+    centerAligned() { this.center = true; } leftAligned() {} rightAligned() {} }
+  class UITableRow { constructor() { this.cells = []; this.height = 44; }
+    addText(t, s) { const c = new UITableCell("text", t, s); this.cells.push(c); return c; }
+    addButton(t) { const c = new UITableCell("button", t); this.cells.push(c); return c; } }
+  class UITable { constructor() { this.rows = []; } addRow(r) { this.rows.push(r); } removeAllRows() { this.rows = []; } reload() {}
+    present() {
+      const box = document.createElement("div"); box.className = "uitable";
+      box.style.cssText = "width:460px;background:#fff;font:17px -apple-system,'PingFang TC',sans-serif;color:#000;padding:0 0 0 18px";
+      // &rows=N draws only the first N rows (README image: the preview section).
+      for (const r of this.rows.slice(0, Number(Q.get("rows")) || this.rows.length)) {
+        const row = document.createElement("div");
+        row.style.cssText = `display:flex;align-items:center;min-height:${r.height}px;padding-right:18px;border-bottom:0.5px solid #d8d8dc`;
+        for (const c of r.cells) {
+          const cell = document.createElement("div");
+          cell.style.cssText = `flex:${c.widthWeight || 1} 1 0;${c.center ? "text-align:center;" : ""}` +
+            (c.kind === "button" ? "color:#0a84ff;" : "") + (r.isHeader ? "font-weight:600;" : "");
+          cell.innerHTML = String(c.a).replace(/&/g, "&amp;").replace(/</g, "&lt;") +
+            (c.b ? `<div style="font-size:12px;color:#8e8e93;margin-top:2px">${String(c.b).replace(/</g, "&lt;")}</div>` : "");
+          row.appendChild(cell);
+        }
+        box.appendChild(row);
+      }
+      document.getElementById("grid").appendChild(box);
+      return Promise.resolve();
+    } }
+  Object.assign(window, { UITable, UITableRow, Alert: class { addAction() {} present() { return Promise.resolve(0); } } });
+  window.config = { runsInWidget: false, runsInApp: true }; window.args = {};
+  await import(blob + "#settings");
+  pages.length = 0;
+}
 for (const p of pages) for (const fam of fams) {
   window.config = { widgetFamily: fam, runsInWidget: true }; window.args = { widgetParameter: p };
   await import(blob + "#" + p + fam);
