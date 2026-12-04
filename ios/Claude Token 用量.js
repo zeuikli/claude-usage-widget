@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.3";
+const VERSION = "2026.12.05.4";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1639,8 +1639,81 @@ async function settingsPage(data) {
   await t.present(true);
 }
 
+// ---- 背景工作：還在跑的背景指令、子代理、多代理流程，以及最近一小時完成的 ----
+const BG_ICON = { workflow: "square.stack.3d.up.fill", agent: "person.2.fill", bash: "terminal.fill" };
+function elapsedText(iso) {
+  if (!iso) return "";
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  return m < 60 ? m + " 分" : Math.floor(m / 60) + " 小時 " + (m % 60) + " 分";
+}
+function bgTaskRow(w, t, width, withSession) {
+  const c = card(w, width, S([5, 8, 5, 8], [7, 10, 7, 10]));
+  const r = c.addStack();
+  r.centerAlignContent();
+  sym(r, BG_ICON[t.kind] || "bolt.fill", S(9, 11), C.good, "⚡");
+  r.addSpacer(S(4, 6));
+  label(r, t.label || BG_KIND[t.kind] || "背景工作", S(10, 12), C.text).minimumScaleFactor = 0.8;
+  r.addSpacer();
+  // A Workflow shows how many of its agents are done; everything else how long it has run.
+  const right = t.agents_total ? t.agents_done + "／" + t.agents_total + " 個代理" : elapsedText(t.started);
+  label(r, right, S(9, 11), C.good, "bold");
+  if (withSession) {
+    const sub = (BG_KIND[t.kind] || "") + "・" + t.session + (t.agents_total && t.started ? "・已跑 " + elapsedText(t.started) : "");
+    label(c, sub, S(9, 10), C.dim);
+  }
+}
+function backgroundPage(w, d, family) {
+  w.url = "claude://";
+  if (!("bg_tasks" in d)) return oldData(w, "背景工作", d);
+  const tasks = d.bg_tasks || [], recent = d.bg_recent || [];
+  const kinds = tasks.reduce((k, t) => { k[t.kind] = (k[t.kind] || 0) + 1; return k; }, {});
+  const failed = recent.filter(t => t.status !== "completed").length;
+  const recentText = recent.length ? "最近一小時完成 " + recent.length + " 個" + (failed ? "（" + failed + " 個沒成功）" : "") : "";
+  if (family === "small") {
+    header(w, d, "背景工作");
+    w.addSpacer(6);
+    label(w, tasks.length + " 個", 28, tasks.length ? C.good : C.dim, "round");
+    label(w, tasks.length ? bgKindText(kinds) : "沒有在跑的背景工作", 10, C.dim);
+    w.addSpacer();
+    const wf = tasks.find(t => t.agents_total);
+    if (wf) label(w, "流程 " + wf.agents_done + "／" + wf.agents_total + " 個代理", 10, C.good, "bold");
+    if (recentText) label(w, recentText, 9, failed ? C.warn : C.dim);
+    return;
+  }
+  const cw = contentWidth(), big = family === "large";
+  header(w, d, "背景工作");
+  w.addSpacer(6);
+  tiles(w, [
+    ["在跑", tasks.length + " 個", big ? bgKindText(kinds) || " " : "", tasks.length ? C.good : C.dim],
+    ["最近一小時完成", recent.length + " 個", big ? (failed ? failed + " 個沒成功" : " ") : "", failed ? C.warn : C.cache],
+  ], cw, big ? 22 : 16);
+  w.addSpacer(big ? 12 : 6);
+  const max = big ? 5 : 2;
+  if (!tasks.length) label(w, "目前沒有在跑的背景工作", big ? 13 : 11, C.dim);
+  tasks.slice(0, max).forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(big ? 6 : 4); });
+  if (tasks.length > max) label(w, "還有 " + (tasks.length - max) + " 個", big ? 11 : 9, C.dim);
+  if (big && recent.length) {
+    w.addSpacer(6);
+    label(w, "剛完成", 12, C.dim, "bold");
+    w.addSpacer(4);
+    recent.slice(0, 3).forEach(t => {
+      const r = w.addStack();
+      r.centerAlignContent();
+      const ok = t.status === "completed";
+      sym(r, ok ? "checkmark.circle.fill" : "xmark.circle.fill", 11, ok ? C.good : C.bad, ok ? "✓" : "✗");
+      r.addSpacer(5);
+      label(r, t.label || BG_KIND[t.kind] || "背景工作", 11, C.text);
+      r.addSpacer();
+      label(r, shortTime(t.ended).split(" ")[1], 10, C.dim);
+      w.addSpacer(3);
+    });
+  }
+  w.addSpacer();
+  heartbeatLine(w, d, big ? 11 : 9, true);
+}
+
 // ---------- 主程式 ----------
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage]];
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -1651,6 +1724,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("背景") || p.includes("background")) return backgroundPage;
   if (p.includes("費用") || p.includes("cost")) return costPage;
   if (p.includes("速度") || p.includes("speed")) return speedPage;
   if (p.includes("洞察") || p.includes("insight")) return insightPage;

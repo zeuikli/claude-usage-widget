@@ -390,6 +390,24 @@ def read_heartbeat():
 BG_DONE = re.compile(r"<task-id>([^<]+)</task-id>.*?<status>([^<]+)</status>")
 remote = [0]  # recent sessions reachable through Remote Control, set by live_sessions()
 archived = [0]  # sessions archived in the Claude app with activity in the last 7 days, set by live_sessions()
+bg_tasks, bg_recent = [], []  # running background tasks, and ones that finished in the last hour (the 背景 page)
+TS = re.compile(r'"timestamp":"([^"]+)"')
+
+
+def workflow_progress(transcript_dir):
+    """(agents finished, agents started) from a Workflow run's journal, or None when it cannot be read."""
+    try:
+        started, done = set(), set()
+        with open(os.path.join(transcript_dir, "journal.jsonl")) as f:
+            for line in f:
+                o = json.loads(line)
+                if o.get("type") == "started":
+                    started.add(o.get("key"))
+                elif o.get("type") == "result":
+                    done.add(o.get("key"))
+        return len(done & started), len(started)
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def seen_on_phone(meta):
@@ -407,6 +425,103 @@ def display_title(title):
     return t
 
 
+BG_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bg-scan-cache.json")
+try:
+    with open(BG_CACHE_PATH) as f:
+        bg_cache = json.load(f)
+except (OSError, ValueError):
+    bg_cache = {}
+
+
+def scan_background(tp):
+    """Background tasks of one transcript, read incrementally: each run continues where the last one stopped,
+    so a task launched hours (and many megabytes) ago is still known. The first read covers the last 512 MB (once per transcript)."""
+    size = os.path.getsize(tp)
+    c = bg_cache.get(tp)
+    fresh = not c or c.get("offset", 0) > size
+    if fresh:
+        c = {"offset": max(0, size - 512_000_000), "bg": {}, "info": {}, "uses": {}, "recent": []}
+    with open(tp, "rb") as f:
+        f.seek(c["offset"])
+        chunk = f.read(size - c["offset"])
+    if fresh and c["offset"] > 0:
+        cut = chunk.find(b"\n") + 1  # start at a whole line
+        chunk, c["offset"] = chunk[cut:], c["offset"] + cut
+    end = chunk.rfind(b"\n") + 1  # leave a half-written last line for the next run
+    c["offset"] += end
+    for raw in chunk[:end].splitlines():
+        if b"<task-notification>" in raw:
+            line = raw.decode("utf-8", "ignore")
+            m = TS.search(line)
+            for tid, st in BG_DONE.findall(line):
+                if st in ("running", "started"):
+                    continue
+                c["bg"].pop(tid, None)
+                if tid in c["info"] and m:
+                    ended = datetime.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone()
+                    t = {k: v for k, v in c["info"].pop(tid).items() if k != "dir"}
+                    c["recent"].append(dict(t, status=st, ended=ended.isoformat(timespec="minutes")))
+        if b'"run_in_background":true' in raw or b'"name":"Agent"' in raw or b'"name":"Workflow"' in raw:
+            try:
+                d = json.loads(raw)
+                for b in ((d.get("message") or {}).get("content") or []):
+                    if isinstance(b, dict) and b.get("type") == "tool_use":
+                        inp = b.get("input") or {}
+                        c["uses"][b.get("id")] = inp.get("description") or str(inp.get("command") or "")[:80]
+            except (ValueError, TypeError, AttributeError):
+                pass
+        if b'"backgroundTaskId"' in raw or b'"isAsync":true' in raw or b'"async_launched"' in raw:
+            try:
+                d = json.loads(raw)
+                r = d.get("toolUseResult") or {}
+                tid, kind = r.get("backgroundTaskId"), "bash"
+                if not tid and r.get("isAsync"):
+                    tid, kind = r.get("agentId"), "agent"
+                if not tid and r.get("status") == "async_launched":
+                    # taskType local_workflow / local_agent / local_bash
+                    tid = r.get("taskId")
+                    kind = {"local_workflow": "workflow", "local_agent": "agent"}.get(r.get("taskType"), "bash")
+                if not tid or d.get("isSidechain"):
+                    continue
+                at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).astimezone()
+                content = (d.get("message") or {}).get("content")
+                use_id = content[0].get("tool_use_id") if isinstance(content, list) and content else None
+                label = (r.get("summary") if kind == "workflow" else None) or r.get("description") \
+                    or c["uses"].get(use_id) or ""
+                c["bg"][tid] = kind
+                c["info"][tid] = {"kind": kind, "label": " ".join(str(label).split())[:80],
+                                  "started": at.isoformat(timespec="minutes"),
+                                  "dir": r.get("transcriptDir") if kind == "workflow" else None}
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass
+    # Forget what can no longer matter: launches older than a day, finishes older than an hour, old descriptions.
+    for tid in [t for t, v in c["info"].items()
+                if (now - datetime.datetime.fromisoformat(v["started"])).total_seconds() > 86400]:
+        c["info"].pop(tid, None)
+        c["bg"].pop(tid, None)
+    c["recent"] = [t for t in c["recent"] if (now - datetime.datetime.fromisoformat(t["ended"])).total_seconds() < 3600]
+    c["uses"] = dict(list(c["uses"].items())[-300:])
+    bg_cache[tp] = c
+    return c
+
+
+def task_alive(cli, tid, task):
+    """A task counts as running while its output file exists (a restart clears the temp folder) and something
+    still writes to it: a task killed without a finish notice goes quiet. A Workflow's own output file stays
+    empty while it runs, so its journal is checked instead."""
+    out = glob.glob("/private/tmp/claude-*/*/%s/tasks/%s.output" % (cli, tid))
+    if not out:
+        return False
+    watch = out[0]
+    if task and task.get("dir") and os.path.exists(os.path.join(task["dir"], "journal.jsonl")):
+        watch = os.path.join(task["dir"], "journal.jsonl")
+    try:
+        quiet = now.timestamp() - max(os.path.getmtime(watch), os.path.getctime(watch))
+    except OSError:
+        return False
+    return quiet < 3 * 3600
+
+
 def live_sessions():
     """Claude Desktop Code-tab sessions that are running or waiting on the user, for the status page.
 
@@ -416,6 +531,7 @@ def live_sessions():
     out = []
     remote[0] = 0
     archived[0] = 0
+    del bg_tasks[:], bg_recent[:]
     base = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
     now_ms = now.timestamp() * 1000
     for meta_path in glob.glob(base + "/*/*/local_*.json"):
@@ -442,28 +558,15 @@ def live_sessions():
                     f.seek(max(0, os.path.getsize(tp) - 1_500_000))
                     lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
                 last_asst, pending = None, {}
-                bg = {}  # background Bash/Agent/Workflow tasks launched in the last day and not yet reported finished
+                # Background tasks come from an incremental scan of the whole transcript (a long session's launch
+                # line can be far before the tail read below).
+                scan = scan_background(tp)
+                bg = dict(scan["bg"])
+                info = {t: dict(v, session=display_title(meta.get("title"))) for t, v in scan["info"].items()}
+                for t in scan["recent"]:
+                    if (now - datetime.datetime.fromisoformat(t["ended"])).total_seconds() < 3600:
+                        bg_recent.append(dict(t, session=display_title(meta.get("title"))))
                 for line in lines:
-                    if "<task-notification>" in line:
-                        for tid, st in BG_DONE.findall(line):
-                            if st not in ("running", "started"):
-                                bg.pop(tid, None)
-                    if '"backgroundTaskId"' in line or '"isAsync":true' in line or '"async_launched"' in line:
-                        try:
-                            d = json.loads(line)
-                            r = d.get("toolUseResult") or {}
-                            tid, kind = r.get("backgroundTaskId"), "bash"
-                            if not tid and r.get("isAsync"):
-                                tid, kind = r.get("agentId"), "agent"
-                            if not tid and r.get("status") == "async_launched":
-                                # taskType local_workflow / local_agent / local_bash
-                                tid = r.get("taskId")
-                                kind = {"local_workflow": "workflow", "local_agent": "agent"}.get(r.get("taskType"), "bash")
-                            at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
-                            if tid and not d.get("isSidechain") and (now - at).total_seconds() < 86400:
-                                bg[tid] = kind
-                        except (ValueError, KeyError, TypeError):
-                            pass
                     if '"type":"assistant"' not in line and '"type":"user"' not in line:
                         continue
                     try:
@@ -489,7 +592,7 @@ def live_sessions():
                         ask = ""  # a new user prompt starts a new turn
                 # A task that died with its Claude process never reports back; its output file under the
                 # temp folder is gone after a restart, so only count tasks whose file is still there.
-                running_bg = [t for t in bg if glob.glob("/private/tmp/claude-*/*/%s/tasks/%s.output" % (cli, t))]
+                running_bg = [t for t in bg if task_alive(cli, t, info.get(t))]
                 names = [b.get("name") or "" for b in pending.values()]
                 ended = last_asst is not None and last_asst.get("stop_reason") == "end_turn" and not pending
                 if any(n in ("AskUserQuestion", "ExitPlanMode") for n in names):
@@ -513,12 +616,25 @@ def live_sessions():
             kinds = {}
             for t in (running_bg if found else []):
                 kinds[bg[t]] = kinds.get(bg[t], 0) + 1
+                task = dict(info.get(t) or {"session": display_title(meta.get("title")), "kind": bg[t], "label": "",
+                                            "started": None, "dir": None})
+                prog = workflow_progress(task["dir"]) if task.get("dir") else None
+                if prog:
+                    task["agents_done"], task["agents_total"] = prog
+                task.pop("dir", None)
+                bg_tasks.append(task)
             out.append({"title": display_title(meta.get("title")), "state": state, "ask": ask[:80], "bg": bg_n,
                         "bg_kinds": kinds,
                         "bridge": (meta.get("bridgeSessionIds") or [""])[-1] if (rc or (rc is None and meta.get("remoteControlAutoEligible"))) else "",
                         "at": datetime.datetime.fromtimestamp(last / 1000).astimezone().isoformat(timespec="minutes")})
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the export
             print("live_sessions:", meta_path, e, file=sys.stderr)
+    try:
+        with open(BG_CACHE_PATH + ".tmp", "w") as f:
+            json.dump({k: v for k, v in bg_cache.items() if os.path.exists(k)}, f)
+        os.replace(BG_CACHE_PATH + ".tmp", BG_CACHE_PATH)
+    except OSError as e:
+        print("bg cache:", e, file=sys.stderr)
     order = {"question": 0, "approval": 1, "decide": 2, "unread": 3, "running": 4}
     return sorted(out, key=lambda x: (order[x["state"]], x["at"]), reverse=False)
 
@@ -548,7 +664,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:
@@ -632,7 +748,9 @@ if os.path.isdir(widget_dir):
                          speed=sorted(([k, len(v["e2e"])] + [round(sorted(v[x])[len(v[x]) // 2], 1) if v[x] else None
                                                               for x in ("e2e", "gen", "ttft", "think", "tool")]
                                        for k, v in speed.items() if len(v["e2e"]) >= 30), key=lambda x: -x[1])),
-        "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0], "limits": plan_limits(),
+        "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0],
+        "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
+        "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "heartbeat": read_heartbeat()})
     # Written in place by the LaunchAgent. Under launchd, opening or renaming onto an iCloud Drive file
     # that another process (an interactive shell) created blocks indefinitely, so only the agent writes it;
