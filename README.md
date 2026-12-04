@@ -113,6 +113,10 @@ iPhone 實機（中尺寸）：標題列右邊的 ↻ 表示整條標題列可�
 
 ### 背景工作
 
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/14-background-small.png" width="170" alt="背景工作・小"> | <img src="docs/images/widgets/14-background-medium.png" width="340" alt="背景工作・中"> | <img src="docs/images/widgets/14-background-large.png" width="340" alt="背景工作・大"> |
+
 Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著讀），所以幾小時前啟動、還在跑的背景工作也算得到：
 
 - **指令**：`run_in_background` 的終端機指令；**子代理**：背景執行的子代理；**流程**：Workflow（多代理工作流程），會讀它的進度紀錄算出「完成幾個代理」。
@@ -121,6 +125,10 @@ Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著�
 - 小尺寸：在跑的數量與分類、流程進度；中尺寸：兩格統計加前兩個工作；大尺寸：最多五個工作（含所屬 session 與已跑多久）和最近完成的三個。
 
 ### Session 時間與代理數
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/15-time-small.png" width="170" alt="Session 時間・小"> | <img src="docs/images/widgets/15-time-medium.png" width="340" alt="Session 時間・中"> | <img src="docs/images/widgets/15-time-large.png" width="340" alt="Session 時間・大"> |
 
 - **工作時間**：同一個 session 相鄰兩次回覆間隔不超過 15 分鐘，就把這段算進工作時間；超過就當作中間休息。「最長連續」是中間沒有休息的最長一段。
 - **一回合**：從你送出一句話，到下一句話之前 Claude 的最後一則回覆。「現在這回合」是還在跑的 session 從你最後一句話到現在。

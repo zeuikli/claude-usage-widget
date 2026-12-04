@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.6";
+const VERSION = "2026.12.05.7";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -812,7 +812,8 @@ function statusPage(w, d, family) {
   }
   if (family === "large" && d.agents) { w.addSpacer(3); label(w, agentText(d), 11, C.dim); }
   w.addSpacer(family === "large" ? 14 : 6);
-  const max = family === "large" ? 4 : 2;
+  // Large: four rows, or three when the background and agent lines above take their place.
+  const max = family === "large" ? (c.bgTasks || d.agents ? 3 : 4) : 2;
   if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
   live.slice(0, max).forEach(x => { sessionCard(w, x, cw, family === "large"); w.addSpacer(family === "large" ? 8 : 4); });
   // Sessions archived in the Claude app are left out of the counts; say so, so they are not missed or wondered about.

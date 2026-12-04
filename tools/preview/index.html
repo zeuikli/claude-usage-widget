@@ -144,7 +144,7 @@ window.FileManager = { iCloud: () => ({ documentsDirectory: () => "/d", joinPath
       transparent: !!new URLSearchParams(location.search).get("transparent") }) : p.endsWith("state.json") ? "{}" : data }),
   local: () => ({ cacheDirectory: () => "/c", joinPath: (a, b) => a + "/" + b, fileExists: () => false, readString: () => null, writeString() {} }) };
 window.Device = { screenSize: () => new Size(402, 874) };
-window.Script = { setWidget(w) { window.__w = w; }, complete() {} };
+window.Script = { name: () => "Claude Token 用量", setWidget(w) { window.__w = w; }, complete() {} };
 const blob = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
 const pages = (new URLSearchParams(location.search).get("pages") || ",趣味,更多,狀態,寵物,額度").split(",");
 // ?only=small|medium|large&shot=1: one widget, no caption (for README images).

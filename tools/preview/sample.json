@@ -403,21 +403,45 @@
    "state": "question",
    "ask": "要用哪一種 token 儲存方式？",
    "at": "2026-11-27T01:21:15+08:00",
-   "bridge": ""
+   "bridge": "",
+   "bg": 0,
+   "bg_kinds": {},
+   "turn_started": "2026-11-27T00:58+08:00"
   },
   {
    "title": "修正首頁排版",
    "state": "unread",
    "ask": "",
    "at": "2026-11-27T01:21:15+08:00",
-   "bridge": ""
+   "bridge": "",
+   "bg": 1,
+   "bg_kinds": {
+    "bash": 1
+   },
+   "turn_started": "2026-11-27T00:40+08:00"
   },
   {
    "title": "撰寫 API 文件",
    "state": "running",
    "ask": "",
    "at": "2026-11-27T01:21:15+08:00",
-   "bridge": ""
+   "bridge": "",
+   "bg": 2,
+   "bg_kinds": {
+    "workflow": 1,
+    "agent": 1
+   },
+   "turn_started": "2026-11-26T23:52+08:00"
+  },
+  {
+   "title": "fork・整理測試資料",
+   "state": "running",
+   "ask": "",
+   "at": "2026-11-27T01:20:15+08:00",
+   "bridge": "",
+   "bg": 0,
+   "bg_kinds": {},
+   "turn_started": "2026-11-27T01:10+08:00"
   }
  ],
  "remote_sessions": 3,
@@ -1458,5 +1482,122 @@
    "fetched": "2026-11-27T01:10:00+08:00",
    "error": null
   }
+ },
+ "archived_sessions": 3,
+ "agents": {
+  "today": 27,
+  "d30": 548
+ },
+ "bg_tasks": [
+  {
+   "session": "撰寫 API 文件",
+   "kind": "workflow",
+   "label": "API 文件：四軌撰寫與交叉審閱",
+   "started": "2026-11-26T23:55+08:00",
+   "agents_done": 14,
+   "agents_total": 20
+  },
+  {
+   "session": "撰寫 API 文件",
+   "kind": "agent",
+   "label": "檢查範例程式能否執行",
+   "started": "2026-11-27T01:02+08:00"
+  },
+  {
+   "session": "修正首頁排版",
+   "kind": "bash",
+   "label": "跑完整 UI 測試",
+   "started": "2026-11-27T01:12+08:00"
+  }
+ ],
+ "bg_recent": [
+  {
+   "session": "修正首頁排版",
+   "kind": "bash",
+   "label": "建置 App",
+   "started": "2026-11-27T00:50+08:00",
+   "status": "completed",
+   "ended": "2026-11-27T00:58+08:00"
+  },
+  {
+   "session": "重構登入流程",
+   "kind": "agent",
+   "label": "審閱 token 儲存方案",
+   "started": "2026-11-27T00:30+08:00",
+   "status": "failed",
+   "ended": "2026-11-27T00:47+08:00"
+  }
+ ],
+ "session_time": {
+  "count": 22,
+  "today_active_min": 114,
+  "total_active_min": 12071,
+  "median_active_min": 110,
+  "longest_stretch": {
+   "min": 622,
+   "title": "重構登入流程",
+   "date": "2026-11-25"
+  },
+  "turns": {
+   "count": 1499,
+   "median_sec": 69,
+   "p90_sec": 1429,
+   "today_count": 20,
+   "today_longest_sec": 1939,
+   "longest": [
+    {
+     "sec": 41808,
+     "title": "重構登入流程",
+     "at": "2026-11-25T23:33+08:00"
+    },
+    {
+     "sec": 24214,
+     "title": "撰寫 API 文件",
+     "at": "2026-11-14T01:03+08:00"
+    }
+   ]
+  },
+  "top": [
+   {
+    "title": "重構登入流程",
+    "archived": false,
+    "replies": 4690,
+    "first": "2026-11-10T09:00+08:00",
+    "last": "2026-11-27T01:19+08:00",
+    "span_min": 18830,
+    "active_min": 3764,
+    "stretch_min": 313
+   },
+   {
+    "title": "撰寫 API 文件",
+    "archived": false,
+    "replies": 5185,
+    "first": "2026-11-17T09:00+08:00",
+    "last": "2026-11-27T01:19+08:00",
+    "span_min": 13982,
+    "active_min": 2666,
+    "stretch_min": 149
+   },
+   {
+    "title": "資料庫遷移",
+    "archived": true,
+    "replies": 2945,
+    "first": "2026-11-15T09:00+08:00",
+    "last": "2026-11-22T21:00+08:00",
+    "span_min": 5511,
+    "active_min": 1695,
+    "stretch_min": 447
+   },
+   {
+    "title": "修正首頁排版",
+    "archived": false,
+    "replies": 1928,
+    "first": "2026-11-20T09:00+08:00",
+    "last": "2026-11-27T01:19+08:00",
+    "span_min": 2752,
+    "active_min": 1052,
+    "stretch_min": 349
+   }
+  ]
  }
 }
