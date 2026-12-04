@@ -113,6 +113,7 @@ tools = defaultdict(int)                     # tool calls by friendly name
 tool_ids = set()
 sessions = defaultdict(lambda: [0, "", ""])  # replies, project, last day
 sub_replies = [0]                            # replies made by subagents
+sess_times = defaultdict(list)               # main-thread reply times per session (last 30 days), for 時間 page
 thinking = [0]
 today_span = [None, None]                    # first and last reply today (local time)
 today_iso = now.date().isoformat()
@@ -267,6 +268,7 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
                 else:
                     sess = sessions[d.get("sessionId") or path]
                     sess[0] += 1
+                    sess_times[d.get("sessionId") or path].append(t.timestamp())
                     sess[1], sess[2] = proj or "~", t.date().isoformat()
                 ins["stop_" + str(m.get("stop_reason"))] += 1
                 ins["thinking_tokens"] += int((u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
@@ -505,6 +507,68 @@ def scan_background(tp):
     return c
 
 
+def agent_counts():
+    """How many sub-agents ran: one transcript file (agent-*.jsonl) per agent, Agent tool and Workflow alike."""
+    today0 = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    t30 = (now - datetime.timedelta(days=30)).timestamp()
+    out = {"today": 0, "d30": 0}
+    for p in glob.glob(root + "/*/*/subagents/**/agent-*.jsonl", recursive=True):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        born = getattr(st, "st_birthtime", st.st_mtime)
+        if born >= t30:
+            out["d30"] += 1
+            if born >= today0:
+                out["today"] += 1
+    return out
+
+
+def session_times():
+    """Per-session time over the last 30 days: span (first to last reply), active time (gaps of at most 15 minutes
+    between replies count as working), and the longest uninterrupted stretch. Titles come from the Claude app."""
+    titles = {}
+    for mp in glob.glob(os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json")):
+        try:
+            with open(mp) as f:
+                m = json.load(f)
+            if m.get("cliSessionId"):
+                titles[m["cliSessionId"]] = (display_title(m.get("title")), bool(m.get("isArchived")))
+        except (OSError, ValueError):
+            pass
+    today0 = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    rows, today_active, best_stretch = [], 0.0, (0.0, None, None)
+    for sid, ts in sess_times.items():
+        ts.sort()
+        active, stretch, run_start = 0.0, 0.0, ts[0]
+        for a, b in zip(ts, ts[1:]):
+            gap = b - a
+            if gap <= 900:
+                active += gap
+                if b >= today0:
+                    today_active += gap if a >= today0 else b - today0
+            else:
+                stretch = max(stretch, a - run_start)
+                run_start = b
+        stretch = max(stretch, ts[-1] - run_start)
+        title, arch = titles.get(sid, (None, False))
+        proj = (sessions.get(sid) or [0, "", ""])[1]
+        if stretch > best_stretch[0]:
+            best_stretch = (stretch, title or proj, datetime.datetime.fromtimestamp(ts[-1]).astimezone().date().isoformat())
+        rows.append({"title": title or proj or "（未命名）", "archived": arch, "replies": len(ts),
+                     "first": datetime.datetime.fromtimestamp(ts[0]).astimezone().isoformat(timespec="minutes"),
+                     "last": datetime.datetime.fromtimestamp(ts[-1]).astimezone().isoformat(timespec="minutes"),
+                     "span_min": round((ts[-1] - ts[0]) / 60), "active_min": round(active / 60),
+                     "stretch_min": round(stretch / 60)})
+    rows.sort(key=lambda r: -r["active_min"])
+    act = [r["active_min"] for r in rows if r["replies"] >= 3]
+    return {"top": rows[:6], "count": len(rows), "today_active_min": round(today_active / 60),
+            "total_active_min": sum(r["active_min"] for r in rows),
+            "median_active_min": sorted(act)[len(act) // 2] if act else 0,
+            "longest_stretch": {"min": round(best_stretch[0] / 60), "title": best_stretch[1], "date": best_stretch[2]}}
+
+
 def task_alive(cli, tid, task):
     """A task counts as running while its output file exists (a restart clears the temp folder) and something
     still writes to it: a task killed without a finish notice goes quiet. A Workflow's own output file stays
@@ -664,7 +728,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:
@@ -748,7 +812,7 @@ if os.path.isdir(widget_dir):
                          speed=sorted(([k, len(v["e2e"])] + [round(sorted(v[x])[len(v[x]) // 2], 1) if v[x] else None
                                                               for x in ("e2e", "gen", "ttft", "think", "tool")]
                                        for k, v in speed.items() if len(v["e2e"]) >= 30), key=lambda x: -x[1])),
-        "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0],
+        "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0], "agents": agent_counts(), "session_time": session_times(),
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "heartbeat": read_heartbeat()})

@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.4";
+const VERSION = "2026.12.05.5";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -453,6 +453,21 @@ function counts(d) {
   };
 }
 const BG_KIND = { workflow: "流程", agent: "子代理", bash: "指令" };
+// Sub-agents running right now: background sub-agents plus the unfinished agents of running Workflows.
+function agentsRunning(d) {
+  return (d.bg_tasks || []).reduce((n, t) => n + (t.kind === "agent" ? 1 : t.agents_total ? Math.max(0, t.agents_total - t.agents_done) : 0), 0);
+}
+function agentText(d) {
+  const a = d.agents;
+  if (!a) return "";
+  return "代理：在跑 " + agentsRunning(d) + "・今天 " + num(a.today) + "・30 天 " + num(a.d30);
+}
+// 「2 小時 5 分」 from minutes.
+function minText(m) {
+  m = Math.round(m || 0);
+  if (m >= 2880) return Math.floor(m / 1440) + " 天" + (Math.floor(m % 1440 / 60) ? " " + Math.floor(m % 1440 / 60) + " 小時" : "");
+  return m < 60 ? m + " 分" : Math.floor(m / 60) + " 小時" + (m % 60 ? " " + (m % 60) + " 分" : "");
+}
 // 「流程 1・子代理 2」: what kind of background tasks are running (older exports have no bg_kinds: empty).
 function bgKindText(kinds) {
   return ["workflow", "agent", "bash"].filter(t => kinds && kinds[t] > 0).map(t => BG_KIND[t] + " " + kinds[t]).join("・");
@@ -795,6 +810,7 @@ function statusPage(w, d, family) {
     w.addSpacer(6);
     label(w, "背景工作 " + c.bgTasks + " 個（" + c.bgSessions + " 個 session）" + (bgKindText(c.bgKinds) ? "：" + bgKindText(c.bgKinds) : ""), 11, C.good);
   }
+  if (family === "large" && d.agents) { w.addSpacer(3); label(w, agentText(d), 11, C.dim); }
   w.addSpacer(family === "large" ? 14 : 6);
   const max = family === "large" ? 4 : 2;
   if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
@@ -1319,7 +1335,7 @@ function insightPage(w, d, family) {
     return;
   }
   w.addSpacer(14);
-  label(w, "子代理用的模型", 12, C.dim, "bold");
+  label(w, "子代理用的模型" + (d.agents ? "（30 天 " + num(d.agents.d30) + " 個代理）" : ""), 12, C.dim, "bold");
   w.addSpacer(6);
   const sm = (i.sub_models || []).slice(0, 4).map(([m, n]) => [modelName(m), n]);
   if (sm.length) addImg(w, rankBars(sm, cw, 20, 96, num, 12), cw, 20 * sm.length);
@@ -1677,18 +1693,23 @@ function backgroundPage(w, d, family) {
     w.addSpacer();
     const wf = tasks.find(t => t.agents_total);
     if (wf) label(w, "流程 " + wf.agents_done + "／" + wf.agents_total + " 個代理", 10, C.good, "bold");
+    if (d.agents) label(w, "代理今天 " + num(d.agents.today) + " 個", 9, C.dim);
     if (recentText) label(w, recentText, 9, failed ? C.warn : C.dim);
     return;
   }
   const cw = contentWidth(), big = family === "large";
   header(w, d, "背景工作");
   w.addSpacer(6);
-  tiles(w, [
+  const items = [
     ["在跑", tasks.length + " 個", big ? bgKindText(kinds) || " " : "", tasks.length ? C.good : C.dim],
-    ["最近一小時完成", recent.length + " 個", big ? (failed ? failed + " 個沒成功" : " ") : "", failed ? C.warn : C.cache],
-  ], cw, big ? 22 : 16);
+    ["一小時內完成", recent.length + " 個", big ? (failed ? failed + " 個沒成功" : " ") : "", failed ? C.warn : C.cache],
+  ];
+  // Sub-agents: running now, with today's and the 30-day totals under it on large.
+  if (d.agents) items.push(["代理在跑", agentsRunning(d) + " 個", big ? "今天 " + num(d.agents.today) + "・30 天 " + num(d.agents.d30) : "", C.actual]);
+  tiles(w, items, cw, big ? 22 : 16);
   w.addSpacer(big ? 12 : 6);
-  const max = big ? 5 : 2;
+  // Large: room for five tasks, or three when the 剛完成 list below needs space.
+  const max = big ? (recent.length ? 3 : 5) : 2;
   if (!tasks.length) label(w, "目前沒有在跑的背景工作", big ? 13 : 11, C.dim);
   tasks.slice(0, max).forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(big ? 6 : 4); });
   if (tasks.length > max) label(w, "還有 " + (tasks.length - max) + " 個", big ? 11 : 9, C.dim);
@@ -1696,7 +1717,7 @@ function backgroundPage(w, d, family) {
     w.addSpacer(6);
     label(w, "剛完成", 12, C.dim, "bold");
     w.addSpacer(4);
-    recent.slice(0, 3).forEach(t => {
+    recent.slice(0, 2).forEach(t => {
       const r = w.addStack();
       r.centerAlignContent();
       const ok = t.status === "completed";
@@ -1712,8 +1733,66 @@ function backgroundPage(w, d, family) {
   heartbeatLine(w, d, big ? 11 : 9, true);
 }
 
+// ---- 時間：哪個 session 跑最久、今天與近 30 天的工作時間 ----
+function sessionTimePage(w, d, family) {
+  w.url = "claude://";
+  const st = d.session_time;
+  if (!st) return oldData(w, "Session 時間", d);
+  const top = st.top || [];
+  // Running now: the live session that started earliest (its first reply in the last 30 days).
+  const liveTitles = new Set((d.live || []).filter(x => x.state === "running" || x.bg > 0).map(x => x.title));
+  const runningNow = top.filter(r => liveTitles.has(r.title));
+  if (family === "small") {
+    header(w, d, "Session 時間");
+    w.addSpacer(4);
+    const t = top[0];
+    label(w, "跑最久", 10, C.dim, "bold");
+    if (t) {
+      label(w, minText(t.active_min), 22, C.actual, "round");
+      label(w, t.title, 10, C.text);
+    } else label(w, "—", 22, C.dim, "round");
+    w.addSpacer();
+    label(w, "今天工作 " + minText(st.today_active_min), 10, C.good, "bold");
+    label(w, "一般 session " + minText(st.median_active_min), 9, C.dim);
+    return;
+  }
+  const cw = contentWidth(), big = family === "large";
+  header(w, d, "Session 時間");
+  w.addSpacer(6);
+  const ls = st.longest_stretch || {};
+  tiles(w, [
+    ["今天工作", minText(st.today_active_min), big ? "回覆間隔不超過 15 分鐘算在工作" : "", C.good],
+    ["最長連續", minText(ls.min), big ? (ls.date ? md(ls.date) + "・" : "") + (ls.title || "") : "", C.actual],
+    ["一般 session", minText(st.median_active_min), big ? "30 天 " + st.count + " 個的中位數" : "", C.cache],
+  ], cw, big ? 18 : 15);
+  w.addSpacer(big ? 12 : 6);
+  if (big) { label(w, "跑最久的 session（近 30 天工作時間）", 12, C.dim, "bold"); w.addSpacer(4); }
+  const max = big ? 5 : 2;
+  const longest = Math.max(1, ...top.map(r => r.active_min));
+  top.slice(0, max).forEach(r => {
+    const c = card(w, cw, S([5, 8, 5, 8], [7, 10, 7, 10]));
+    const row = c.addStack();
+    row.centerAlignContent();
+    if (liveTitles.has(r.title)) { sym(row, "bolt.fill", S(9, 11), C.good, "⚡"); row.addSpacer(4); }
+    label(row, r.title + (r.archived ? "（已封存）" : ""), S(10, 12), C.text).minimumScaleFactor = 0.8;
+    row.addSpacer();
+    label(row, minText(r.active_min), S(10, 12), C.actual, "bold");
+    if (big) {
+      c.addSpacer(3);
+      addImg(c, progress(cw - 20, Math.round(r.active_min / longest * 100), C.actual, 5), cw - 20, 5);
+      c.addSpacer(2);
+      label(c, "從開始到最後 " + minText(r.span_min) + "・最長連續 " + minText(r.stretch_min) + "・" + num(r.replies) + " 次回覆", 9, C.dim);
+    }
+    w.addSpacer(big ? 6 : 4);
+  });
+  if (big && runningNow.length) label(w, "⚡ 表示現在還在跑", 10, C.dim);
+  w.addSpacer();
+  if (big) label(w, "近 30 天總工作時間 " + minText(st.total_active_min) + "・" + agentText(d), 10, C.dim);
+  else heartbeatLine(w, d, 9, true);
+}
+
 // ---------- 主程式 ----------
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage]];
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -1725,6 +1804,7 @@ function pageFromName() {
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
   if (p.includes("背景") || p.includes("background")) return backgroundPage;
+  if (p.includes("時間") || p.includes("session")) return sessionTimePage;
   if (p.includes("費用") || p.includes("cost")) return costPage;
   if (p.includes("速度") || p.includes("speed")) return speedPage;
   if (p.includes("洞察") || p.includes("insight")) return insightPage;
