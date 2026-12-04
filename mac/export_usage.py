@@ -442,17 +442,19 @@ def live_sessions():
                     f.seek(max(0, os.path.getsize(tp) - 1_500_000))
                     lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
                 last_asst, pending = None, {}
-                bg = {}  # background Bash/Agent tasks launched in the last day and not yet reported finished
+                bg = {}  # background Bash/Agent/Workflow tasks launched in the last day and not yet reported finished
                 for line in lines:
                     if "<task-notification>" in line:
                         for tid, st in BG_DONE.findall(line):
                             if st not in ("running", "started"):
                                 bg.pop(tid, None)
-                    if '"backgroundTaskId"' in line or '"isAsync":true' in line:
+                    if '"backgroundTaskId"' in line or '"isAsync":true' in line or '"async_launched"' in line:
                         try:
                             d = json.loads(line)
                             r = d.get("toolUseResult") or {}
                             tid = r.get("backgroundTaskId") or (r.get("agentId") if r.get("isAsync") else None)
+                            if not tid and r.get("status") == "async_launched":
+                                tid = r.get("taskId")  # a background Workflow run (taskType local_workflow)
                             at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
                             if tid and not d.get("isSidechain") and (now - at).total_seconds() < 86400:
                                 bg[tid] = at
