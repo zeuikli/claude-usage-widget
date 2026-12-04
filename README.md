@@ -201,7 +201,7 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 
 | 圓形 | 長方形 | 單行（時間上方） |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/8-lock-circular.png" width="88" alt="鎖定畫面・圓形"> | <img src="docs/images/widgets/8-lock-rectangular.png" width="188" alt="鎖定畫面・長方形"> | <img src="docs/images/widgets/8-lock-inline.png" width="256" alt="鎖定畫面・單行"> |
+| <img src="docs/images/widgets/8-lock-circular.png" width="88" alt="鎖定畫面・圓形"> | <img src="docs/images/widgets/8-lock-rectangular.png" width="208" alt="鎖定畫面・長方形"> | <img src="docs/images/widgets/8-lock-inline.png" width="276" alt="鎖定畫面・單行"> |
 
 圓形是 5 小時額度圓環（有 session 等你回應時下方會寫「等你 N」）；長方形多了即時倒數與每週額度；單行是一句話摘要。
 iOS 會依鎖定畫面配色自動上色，所以實際顏色跟著你的桌布。加法：長按鎖定畫面 → 自訂 → 鎖定畫面 → 點小工具區 → Scriptable →

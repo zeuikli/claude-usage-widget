@@ -34,7 +34,7 @@ const DEVICES = {
 const DEV = DEVICES[new URLSearchParams(location.search).get("device")] || DEVICES.iphone;
 const SIZES = { small: DEV.small, medium: DEV.medium, large: DEV.large, extraLarge: DEV.extraLarge || DEV.large,
   // Lock screen (iPhone 402 pt): approximate.
-  accessoryCircular: [72, 72], accessoryRectangular: [172, 76], accessoryInline: [240, 22] };  // measured on the iPhone (402 pt wide)
+  accessoryCircular: [72, 72], accessoryRectangular: [172, 76], accessoryInline: [240, 26] };  // measured on the iPhone (402 pt wide)
 const hex = (h, a) => { h = h.replace("#", ""); const n = parseInt(h, 16);
   return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a ?? 1})`; };
 class Color { constructor(h, a) { this.css = hex(h, a); } static dynamic(l) { return l; }
@@ -211,6 +211,8 @@ for (const p of pages) for (const fam of fams) {
   if (w.backgroundStyle === "transparent") el.style.background = "linear-gradient(135deg,#8a7a6a,#4a5560)";
   if (fam.startsWith("accessory")) {  // lock screen look: wallpaper behind, white content
     el.style.background = "#3a3f4b"; el.style.borderRadius = fam === "accessoryCircular" ? "50%" : "10px";
+    // The dark box stands for the wallpaper around the widget: keep a margin so text never touches its edge.
+    if (fam !== "accessoryCircular") { el.style.padding = "6px 10px"; el.style.boxSizing = "content-box"; }
     if (w.addAccessoryWidgetBackground) el.style.background = "#5a5f6b";
   }
   const inner = document.createElement("div"); inner.style.cssText = "width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column";

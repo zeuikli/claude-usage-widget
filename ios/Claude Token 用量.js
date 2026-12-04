@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.9";
+const VERSION = "2026.12.05.10";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1278,7 +1278,7 @@ function lockPage(w, d, family) {
     r.centerAlignContent();
     label(r, "5 小時 " + p5 + "%", 12, white, "bold");
     r.addSpacer();
-    if (canTick(five)) liveDate(r, new Date(five.resets), "timer", 11, soft, 46);
+    if (canTick(five)) liveDate(r, new Date(five.resets), "timer", 11, soft, 52);
     w.addSpacer(gap(3));
     const dc = newImage(150, 5);
     const t = new Path();
