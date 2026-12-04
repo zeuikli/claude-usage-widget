@@ -452,12 +452,16 @@ def live_sessions():
                         try:
                             d = json.loads(line)
                             r = d.get("toolUseResult") or {}
-                            tid = r.get("backgroundTaskId") or (r.get("agentId") if r.get("isAsync") else None)
+                            tid, kind = r.get("backgroundTaskId"), "bash"
+                            if not tid and r.get("isAsync"):
+                                tid, kind = r.get("agentId"), "agent"
                             if not tid and r.get("status") == "async_launched":
-                                tid = r.get("taskId")  # a background Workflow run (taskType local_workflow)
+                                # taskType local_workflow / local_agent / local_bash
+                                tid = r.get("taskId")
+                                kind = {"local_workflow": "workflow", "local_agent": "agent"}.get(r.get("taskType"), "bash")
                             at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
                             if tid and not d.get("isSidechain") and (now - at).total_seconds() < 86400:
-                                bg[tid] = at
+                                bg[tid] = kind
                         except (ValueError, KeyError, TypeError):
                             pass
                     if '"type":"assistant"' not in line and '"type":"user"' not in line:
@@ -506,7 +510,11 @@ def live_sessions():
                 state = "running"  # the turn ended but background tasks are still working
             if state == "idle":
                 continue
+            kinds = {}
+            for t in (running_bg if found else []):
+                kinds[bg[t]] = kinds.get(bg[t], 0) + 1
             out.append({"title": display_title(meta.get("title")), "state": state, "ask": ask[:80], "bg": bg_n,
+                        "bg_kinds": kinds,
                         "bridge": (meta.get("bridgeSessionIds") or [""])[-1] if (rc or (rc is None and meta.get("remoteControlAutoEligible"))) else "",
                         "at": datetime.datetime.fromtimestamp(last / 1000).astimezone().isoformat(timespec="minutes")})
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the export

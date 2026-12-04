@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.1";
+const VERSION = "2026.12.05.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -446,7 +446,16 @@ function counts(d) {
     unread: live.filter(x => x.state === "unread").length,
     // A session whose turn ended (e.g. new reply) but still has background tasks running counts as running too.
     running: live.filter(x => x.state === "running" || x.bg > 0).length,
+    // Background tasks (Bash commands, sub-agents, Workflows) still running, summed over all sessions.
+    bgTasks: live.reduce((n, x) => n + (x.bg || 0), 0),
+    bgSessions: live.filter(x => x.bg > 0).length,
+    bgKinds: live.reduce((k, x) => { Object.entries(x.bg_kinds || {}).forEach(([t, n]) => { k[t] = (k[t] || 0) + n; }); return k; }, {}),
   };
+}
+const BG_KIND = { workflow: "流程", agent: "子代理", bash: "指令" };
+// 「流程 1・子代理 2」: what kind of background tasks are running (older exports have no bg_kinds: empty).
+function bgKindText(kinds) {
+  return ["workflow", "agent", "bash"].filter(t => kinds && kinds[t] > 0).map(t => BG_KIND[t] + " " + kinds[t]).join("・");
 }
 function sessionCard(w, x, width, withAsk) {
   const st = STATE[x.state] || [x.state, C.dim];
@@ -466,11 +475,13 @@ function sessionCard(w, x, width, withAsk) {
   label(r, x.title, S(11, 13), C.text).minimumScaleFactor = 0.85;
   r.addSpacer();
   label(r, st[0], S(10, 12), st[1], "bold");
-  if (x.bg > 0 && x.state !== "running") {
+  if (x.bg > 0) {
     r.addSpacer(S(4, 6));
     sym(r, STATE_ICON.running, S(9, 11), C.good, "⚡");
     label(r, "背景 " + x.bg, S(9, 11), C.good, "bold");
   }
+  // Large: which kinds of background tasks this session is waiting on.
+  if (BIG && x.bg > 0 && bgKindText(x.bg_kinds)) label(c, "背景工作：" + bgKindText(x.bg_kinds), S(9, 11), C.good);
   if (withAsk && x.ask) { if (BIG) c.addSpacer(2); label(c, x.ask, S(9, 11), C.dim); }
 }
 
@@ -753,7 +764,8 @@ function statusPage(w, d, family) {
     header(w, d, "狀態");
     w.addSpacer(8);
     const r = w.addStack();
-    [["等你", c.waiting, c.waiting ? C.warn : C.dim], ["新回覆", c.unread, C.cache], ["執行中", c.running, C.good]].forEach(([t, n, col], i) => {
+    [["等你", c.waiting, c.waiting ? C.warn : C.dim], ["新回覆", c.unread, C.cache],
+     [c.bgTasks ? "執行・背景 " + c.bgTasks : "執行中", c.running, C.good]].forEach(([t, n, col], i) => {
       if (i) r.addSpacer();
       const s = r.addStack();
       s.layoutVertically();
@@ -767,14 +779,21 @@ function statusPage(w, d, family) {
     if (five) label(w, five.label + " " + limitPct(five) + "%・" + resetText(five, true), 9, C.dim);
     return;
   }
-  const cw = contentWidth();
+  const cw = contentWidth(), big = family === "large";
   header(w, d, "Claude 工作狀態");
   w.addSpacer(6);
   tiles(w, [
-    ["等你回應", c.waiting + " 個", "", c.waiting ? C.warn : C.dim],
-    ["有新回覆", c.unread + " 個", "", C.cache],
-    ["執行中", c.running + " 個", "", C.good],
+    // Medium has no room for a second line in the tiles: the background count goes in the running tile's title.
+    // Large gives the running tile a second line, and the others a blank one so the three stay the same height.
+    ["等你回應", c.waiting + " 個", big && c.bgTasks ? " " : "", c.waiting ? C.warn : C.dim],
+    ["有新回覆", c.unread + " 個", big && c.bgTasks ? " " : "", C.cache],
+    [!big && c.bgTasks ? "執行中・背景 " + c.bgTasks : "執行中", c.running + " 個", big && c.bgTasks ? "背景工作 " + c.bgTasks + " 個" : "", C.good],
   ], cw, family === "large" ? 22 : 16);
+  // Large: one line with the background task breakdown over all sessions.
+  if (family === "large" && c.bgTasks) {
+    w.addSpacer(6);
+    label(w, "背景工作 " + c.bgTasks + " 個（" + c.bgSessions + " 個 session）" + (bgKindText(c.bgKinds) ? "：" + bgKindText(c.bgKinds) : ""), 11, C.good);
+  }
   w.addSpacer(family === "large" ? 14 : 6);
   const max = family === "large" ? 4 : 2;
   if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
