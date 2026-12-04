@@ -138,12 +138,15 @@ function render(st, el, isRoot) {
   }
 }
 function shrink(root) {
-  root.querySelectorAll(".t").forEach(t => { const min = +t.dataset.min || 1; let s = parseFloat(t.style.fontSize), base = s;
+  root.querySelectorAll(".t").forEach(t => { const min = +t.dataset.min || 1; let s = parseFloat(t.style.fontSize);
+    const base = +t.dataset.base || s; t.dataset.base = base;  // the size the script asked for, kept for audits
     // Measure an unconstrained copy of the text, since WebKit reports scrollWidth == clientWidth for an ellipsized box.
     const need = () => { const c = t.cloneNode(true);
       c.style.cssText += ";position:absolute;visibility:hidden;width:max-content;max-width:none;overflow:visible";
       document.body.appendChild(c); const w = c.getBoundingClientRect().width; c.remove(); return w; };
-    while (need() > t.clientWidth && s > base * min) { s -= 0.25; t.style.fontSize = s + "px"; } });
+    // 1 px of slack: the measuring copy and the laid-out text can differ by a fraction of a pixel, and without it a
+    // text whose box sizes to its own content would shrink step by step although there is room beside it.
+    while (need() > t.clientWidth + 1 && s > base * min) { s -= 0.25; t.style.fontSize = s + "px"; } });
 }
 
 const src = await (await fetch("w.js?" + Date.now())).text();
