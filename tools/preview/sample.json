@@ -1495,7 +1495,41 @@
    "label": "API 文件：四軌撰寫與交叉審閱",
    "started": "2026-11-26T23:55+08:00",
    "agents_done": 14,
-   "agents_total": 20
+   "agents_total": 20,
+   "workflow": {
+    "failed": 0,
+    "phase": "Review",
+    "phases": [
+     {
+      "name": "Implement",
+      "done": 8,
+      "total": 8
+     },
+     {
+      "name": "Review",
+      "done": 6,
+      "total": 12
+     },
+     {
+      "name": "Arbitrate",
+      "done": 0,
+      "total": 0
+     },
+     {
+      "name": "Recheck",
+      "done": 0,
+      "total": 0
+     }
+    ],
+    "running": [
+     "review:auth",
+     "review:docs",
+     "checks:auth",
+     "checks:docs",
+     "review:api",
+     "checks:api"
+    ]
+   }
   },
   {
    "session": "撰寫 API 文件",
@@ -1526,6 +1560,14 @@
    "started": "2026-11-27T00:30+08:00",
    "status": "failed",
    "ended": "2026-11-27T00:47+08:00"
+  },
+  {
+   "session": "撰寫 API 文件",
+   "kind": "workflow",
+   "label": "範例流程：資料清理三軌",
+   "started": "2026-11-27T00:20+08:00",
+   "status": "completed",
+   "ended": "2026-11-27T00:55+08:00"
   }
  ],
  "session_time": {

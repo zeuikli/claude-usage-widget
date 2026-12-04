@@ -21,7 +21,18 @@
 </style>
 <div class="grid" id="grid"></div>
 <script type="module">
-const SIZES = { small: [169, 169], medium: [360, 169], large: [360, 359],
+// &device=iphone (default, 402 pt) | iphone15 (393 pt) | ipad11 | ipadmini | mac: screen and widget sizes (pt) from
+// Apple's Human Interface Guidelines (iPad: on-device sizes). The Mac has no published table: the sizes here are
+// the smallest the script plans for, so a layout that fits here fits there.
+const DEVICES = {
+  iphone: { screen: [402, 874], small: [169, 169], medium: [360, 169], large: [360, 359] },
+  iphone15: { screen: [393, 852], small: [158, 158], medium: [338, 158], large: [338, 354] },
+  ipad11: { screen: [834, 1194], pad: true, small: [136, 136], medium: [300, 136], large: [300, 300], extraLarge: [628, 300] },
+  ipadmini: { screen: [744, 1133], pad: true, small: [120, 120], medium: [260, 120], large: [260, 260], extraLarge: [540, 260] },
+  mac: { screen: [1512, 982], mac: true, small: [158, 158], medium: [329, 158], large: [329, 345], extraLarge: [690, 329] },
+};
+const DEV = DEVICES[new URLSearchParams(location.search).get("device")] || DEVICES.iphone;
+const SIZES = { small: DEV.small, medium: DEV.medium, large: DEV.large, extraLarge: DEV.extraLarge || DEV.large,
   // Lock screen (iPhone 402 pt): approximate.
   accessoryCircular: [72, 72], accessoryRectangular: [172, 76], accessoryInline: [240, 22] };  // measured on the iPhone (402 pt wide)
 const hex = (h, a) => { h = h.replace("#", ""); const n = parseInt(h, 16);
@@ -143,7 +154,8 @@ window.FileManager = { iCloud: () => ({ documentsDirectory: () => "/d", joinPath
     readString: p => p.endsWith("settings.json") ? JSON.stringify({ theme: new URLSearchParams(location.search).get("theme") || "default",
       transparent: !!new URLSearchParams(location.search).get("transparent") }) : p.endsWith("state.json") ? "{}" : data }),
   local: () => ({ cacheDirectory: () => "/c", joinPath: (a, b) => a + "/" + b, fileExists: () => false, readString: () => null, writeString() {} }) };
-window.Device = { screenSize: () => new Size(402, 874) };
+window.Device = { screenSize: () => new Size(DEV.screen[0], DEV.screen[1]), isPad: () => !!DEV.pad,
+  isPhone: () => !DEV.pad && !DEV.mac, systemName: () => DEV.mac ? "macOS" : DEV.pad ? "iPadOS" : "iOS" };
 window.Script = { name: () => "Claude Token 用量", setWidget(w) { window.__w = w; }, complete() {} };
 const blob = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
 const pages = (new URLSearchParams(location.search).get("pages") || ",趣味,更多,狀態,寵物,額度").split(",");

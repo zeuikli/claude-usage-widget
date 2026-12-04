@@ -399,18 +399,44 @@ bg_tasks, bg_recent = [], []  # running background tasks, and ones that finished
 TS = re.compile(r'"timestamp":"([^"]+)"')
 
 
-def workflow_progress(transcript_dir):
-    """(agents finished, agents started) from a Workflow run's journal, or None when it cannot be read."""
+def workflow_plan(script_path):
+    """Phase titles a Workflow script declares in its meta block (in order), so phases not started yet show too."""
     try:
-        started, done = set(), set()
+        with open(script_path, encoding="utf-8") as f:
+            head = f.read(20000)
+        meta = head[head.index("phases"):head.index("]", head.index("phases"))]
+        return re.findall(r"title:\s*['\"]([^'\"]+)['\"]", meta)
+    except (OSError, ValueError):
+        return []
+
+
+def workflow_progress(transcript_dir):
+    """A Workflow run's progress from its journal: agents done and started, what each phase has done,
+    which agents are running now (their labels) and how many returned no result. None when unreadable."""
+    try:
+        started, done, failed = {}, set(), 0
         with open(os.path.join(transcript_dir, "journal.jsonl")) as f:
             for line in f:
                 o = json.loads(line)
                 if o.get("type") == "started":
-                    started.add(o.get("key"))
+                    started[o.get("key")] = (o.get("label") or "", o.get("phase") or "")
                 elif o.get("type") == "result":
                     done.add(o.get("key"))
-        return len(done & started), len(started)
+                    if o.get("result") is None:
+                        failed += 1
+        phases = []
+        for label, ph in started.values():
+            if ph and ph not in [p["name"] for p in phases]:
+                phases.append({"name": ph, "done": 0, "total": 0})
+        for key, (label, ph) in started.items():
+            for p in phases:
+                if p["name"] == ph:
+                    p["total"] += 1
+                    p["done"] += key in done
+        running = [label for key, (label, ph) in started.items() if key not in done]
+        current = next((ph for key, (label, ph) in reversed(list(started.items())) if key not in done and ph), "")
+        return {"done": len(done & set(started)), "total": len(started), "failed": failed,
+                "phase": current, "phases": phases, "running": running[:8]}
     except (OSError, ValueError, TypeError):
         return None
 
@@ -464,7 +490,7 @@ def scan_background(tp):
                 c["bg"].pop(tid, None)
                 if tid in c["info"] and m:
                     ended = datetime.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone()
-                    t = {k: v for k, v in c["info"].pop(tid).items() if k != "dir"}
+                    t = {k: v for k, v in c["info"].pop(tid).items() if k not in ("dir", "script")}
                     c["recent"].append(dict(t, status=st, ended=ended.isoformat(timespec="minutes")))
         if b'"run_in_background":true' in raw or b'"name":"Agent"' in raw or b'"name":"Workflow"' in raw:
             try:
@@ -496,7 +522,8 @@ def scan_background(tp):
                 c["bg"][tid] = kind
                 c["info"][tid] = {"kind": kind, "label": " ".join(str(label).split())[:80],
                                   "started": at.isoformat(timespec="minutes"),
-                                  "dir": r.get("transcriptDir") if kind == "workflow" else None}
+                                  "dir": r.get("transcriptDir") if kind == "workflow" else None,
+                                  "script": r.get("scriptPath") if kind == "workflow" else None}
             except (ValueError, KeyError, TypeError, AttributeError):
                 pass
     # Forget what can no longer matter: launches older than a day, finishes older than an hour, old descriptions.
@@ -717,8 +744,14 @@ def live_sessions():
                                             "started": None, "dir": None})
                 prog = workflow_progress(task["dir"]) if task.get("dir") else None
                 if prog:
-                    task["agents_done"], task["agents_total"] = prog
+                    task["agents_done"], task["agents_total"] = prog["done"], prog["total"]
+                    known = [p["name"] for p in prog["phases"]]
+                    for name in workflow_plan(task.get("script") or ""):
+                        if name not in known:
+                            prog["phases"].append({"name": name, "done": 0, "total": 0})
+                    task["workflow"] = {k: prog[k] for k in ("failed", "phase", "phases", "running")}
                 task.pop("dir", None)
+                task.pop("script", None)
                 bg_tasks.append(task)
             out.append({"title": display_title(meta.get("title")), "state": state, "ask": ask[:80], "bg": bg_n,
                         "bg_kinds": kinds,
@@ -764,7 +797,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:

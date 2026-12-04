@@ -11,6 +11,9 @@ const path = fm.joinPath(fm.documentsDirectory(), "claude-usage.json");
 // ---------- 共用 ----------
 // Large widgets use bigger type and more room (set in build()).
 let BIG = false;
+// Text and spacing scale for widgets smaller than an iPhone's (iPad, Mac): set in build(), 1 on iPhone.
+let FONT_K = 1, SPACE_K = 1;
+const gap = n => Math.max(1, Math.round(n * SPACE_K));
 const S = (small, big) => BIG ? big : small;
 const C = {
   bg: Color.dynamic(new Color("#faf9f5"), new Color("#1f1e1d")),
@@ -26,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.7";
+const VERSION = "2026.12.05.8";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -115,6 +118,7 @@ function hourName(h) {
 // weight: "bold" | "round" (big rounded numbers) | undefined
 function label(stack, text, size, color, weight) {
   const t = stack.addText(text);
+  size = Math.round(size * FONT_K * 2) / 2;
   t.font = weight === "round" ? Font.boldRoundedSystemFont(size) : weight === "bold" ? Font.boldSystemFont(size) : Font.systemFont(size);
   t.textColor = color;
   t.lineLimit = 1;
@@ -122,13 +126,40 @@ function label(stack, text, size, color, weight) {
   return t;
 }
 
-// Content width inside a medium/large widget (padding 14 on each side). Measured on a 402 pt iPhone:
-// medium and large widgets are 360 pt wide, so 332 pt of content; a wider fixed-size row makes iOS
-// shrink every text in it.
-function contentWidth() {
-  const sw = Math.min(Device.screenSize().width, Device.screenSize().height);
-  return Math.round(sw * 0.895) - 28;
+// Widget sizes (pt) on the device, from Apple's Human Interface Guidelines (widgets → Specifications), keyed by the
+// screen's short side: [small, medium width]. Large has the medium width. iPad uses the on-device sizes, not the
+// bigger "canvas" ones. A 402 pt iPhone (17 Pro) is not in the table; its 169 / 360 were measured on the phone.
+const PHONE_SIZES = [[320, 141, 292], [360, 155, 329], [375, 148, 321, 667], [375, 155, 329], [390, 158, 338],
+  [393, 158, 338], [402, 169, 360], [414, 159, 348, 736], [414, 169, 360], [428, 170, 364], [430, 170, 364], [440, 170, 364]];
+const PAD_SIZES = [[744, 120, 260], [768, 120, 260], [810, 124, 272], [820, 136, 300], [834, 132, 288, 1112],
+  [834, 136, 300], [954, 162, 350], [970, 162, 350], [1024, 160, 356], [1192, 188, 412]];
+// Mac: the guidelines give no table; a widget there is never narrower than this, so content always fits.
+const MAC_SIZE = [158, 329];
+function widgetWidths() {
+  const ss = Device.screenSize(), sw = Math.min(ss.width, ss.height), sh = Math.max(ss.width, ss.height);
+  const sys = String((Device.systemName && Device.systemName()) || "").toLowerCase();
+  if (sys.includes("mac")) return MAC_SIZE;
+  const table = Device.isPad && Device.isPad() ? PAD_SIZES : sw >= 700 ? null : PHONE_SIZES;
+  if (!table) return MAC_SIZE;  // an iPad-sized screen that is not an iPad: an iPad app on a Mac
+  // A row with a 4th value is for that exact screen (same width, other height); otherwise the closest row at or below.
+  const exact = table.find(r => r[3] && r[0] === Math.round(sw) && Math.abs(r[3] - sh) < 2);
+  if (exact) return [exact[1], exact[2]];
+  let best = table[0];
+  for (const r of table) if (r[0] <= sw && !r[3]) best = r;
+  return [best[1], best[2]];
 }
+// Content width inside a medium/large widget (padding 14 on each side). A fixed-size row wider than this
+// makes iOS shrink every text in it.
+// iPad / Mac extra large: about two mediums wide (the guidelines' iPad sizes are 2 × medium + 20 to 36 pt;
+// the smallest gap keeps it safe).
+let XL = false;
+function contentWidth() { const m = widgetWidths()[1]; return (XL ? 2 * m + 20 : m) - 28; }
+// Content width inside a small widget: never wider than the 146 pt the small layouts were drawn for.
+// A large widget noticeably shorter than an iPhone's (iPad, iPad mini, Mac): pages drop a section there.
+function shortLarge() { return BIG && widgetWidths()[1] < 330; }
+// A medium widget shorter than an iPhone's (iPad: 120–136 pt tall instead of 155–170).
+function shortMedium() { return !BIG && widgetWidths()[0] < 150; }
+function smallWidth() { return Math.min(146, widgetWidths()[0] - 24); }
 
 function newImage(w, h) {
   const dc = new DrawContext();
@@ -149,7 +180,7 @@ function header(w, d, title) {
   const h = w.addStack();
   h.centerAlignContent();
   sym(h, "sparkle", S(12, 14), C.actual, "✻");
-  h.addSpacer(4);
+  h.addSpacer(gap(4));
   label(h, title, S(12, 14), C.text, "bold");
   h.addSpacer();
   if (d) ageLabel(h, d, S(10, 11));
@@ -158,7 +189,7 @@ function header(w, d, title) {
   // so the bar itself is the button and a small ↻ glyph only marks it. The render ignores the action id.
   // Older Scriptable versions lack the method, so check before calling.
   if (SETTINGS.refreshButton && typeof h.setAction === "function") {
-    h.addSpacer(3);
+    h.addSpacer(gap(3));
     sym(h, "arrow.clockwise", S(9, 10), C.dim, "↻");
     h.setAction("重新整理", { id: "refresh" });
   }
@@ -208,7 +239,7 @@ function card(parent, width, pad) {
 function tile(parent, title, value, sub, color, width, valueSize) {
   const s = card(parent, width);
   label(s, title, S(10, 11), color, "bold");
-  if (BIG) s.addSpacer(2);
+  if (BIG) s.addSpacer(gap(2));
   label(s, value, valueSize || S(19, 22), C.text, "round");
   if (sub) label(s, sub, S(9, 10), C.dim);
   return s;
@@ -224,7 +255,7 @@ function tiles(w, items, width, valueSize) {
 
 function oldData(w, title, d, msg) {
   header(w, d, title);
-  w.addSpacer(8);
+  w.addSpacer(gap(8));
   label(w, msg || "這份資料還沒有這一頁", 13, C.text, "bold");
   // Say which copy the phone has, so it is clear the phone is behind (not the Mac).
   const t = label(w, "手機上的資料是 " + (d ? shortTime(d.generated) : "舊的") + " 產生的，早於這一頁上線。Mac 每 5 分鐘更新；" +
@@ -389,7 +420,7 @@ function limitRow(w, x, width) {
   const h = w.addStack();
   h.centerAlignContent();
   label(h, x.label, S(11, 13), C.text, "bold");
-  h.addSpacer(6);
+  h.addSpacer(gap(6));
   label(h, p + "%", S(11, 13), limitColor(p), "bold");
   h.addSpacer();
   if (canTick(x)) {
@@ -398,7 +429,7 @@ function limitRow(w, x, width) {
     label(h, df.string(new Date(x.resets)) + " 重置・還有 ", S(9, 11), C.dim);
     liveDate(h, new Date(x.resets), "timer", S(9, 11), C.dim, S(9, 11) * 3.6);
   } else label(h, resetText(x, false), S(9, 11), C.dim);
-  w.addSpacer(S(3, 5));
+  w.addSpacer(gap(S(3, 5)));
   addImg(w, progress(width, p, limitColor(p), S(6, 8)), width, S(6, 8));
 }
 
@@ -424,7 +455,7 @@ function heartbeatLine(w, d, size, short) {
   const r = w.addStack();
   r.centerAlignContent();
   sym(r, hb.ok ? "heart.fill" : hb.known ? "heart.slash.fill" : "heart", size, hb.ok ? C.good : hb.known ? C.bad : C.dim, "♥");
-  r.addSpacer(4);
+  r.addSpacer(gap(4));
   label(r, short ? hb.short : hb.text, size, hb.ok ? C.dim : C.text);
   return r;
 }
@@ -485,19 +516,19 @@ function sessionCard(w, x, width, withAsk) {
   const r = c.addStack();
   r.centerAlignContent();
   sym(r, STATE_ICON[x.state] || "circle.fill", S(10, 12), st[1], "●");
-  r.addSpacer(S(5, 7));
+  r.addSpacer(gap(S(5, 7)));
   // A long title gives way (slight shrink, then …) so the state on the right always shows.
   label(r, x.title, S(11, 13), C.text).minimumScaleFactor = 0.85;
   r.addSpacer();
   label(r, st[0], S(10, 12), st[1], "bold");
   if (x.bg > 0) {
-    r.addSpacer(S(4, 6));
+    r.addSpacer(gap(S(4, 6)));
     sym(r, STATE_ICON.running, S(9, 11), C.good, "⚡");
     label(r, "背景 " + x.bg, S(9, 11), C.good, "bold");
   }
   // Large: which kinds of background tasks this session is waiting on.
   if (BIG && x.bg > 0 && bgKindText(x.bg_kinds)) label(c, "背景工作：" + bgKindText(x.bg_kinds), S(9, 11), C.good);
-  if (withAsk && x.ask) { if (BIG) c.addSpacer(2); label(c, x.ask, S(9, 11), C.dim); }
+  if (withAsk && x.ask) { if (BIG) c.addSpacer(gap(2)); label(c, x.ask, S(9, 11), C.dim); }
 }
 
 function drawPet(mood, remoteOn, S) {
@@ -624,46 +655,46 @@ function usagePage(w, d, family) {
   const cacheShare = L.total ? Math.round(L.cache / L.total * 1000) / 10 : 0;
   if (family === "small") {
     header(w, d, "Claude");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "近 30 天實際使用", 10, C.actual, "bold");
     label(w, fmt(L.actual), 26, C.text, "round");
     label(w, "快取 " + fmt(L.cache) + "・今天 " + fmt(d.today.actual), 9, C.dim);
     w.addSpacer();
-    addImg(w, bars(d.daily.map(x => x.actual), C.actual, 146, 22), 146, 22);
+    addImg(w, bars(d.daily.map(x => x.actual), C.actual, smallWidth(), 22), smallWidth(), 22);
     const five = mainLimits(d)[0];
     if (five) {
-      w.addSpacer(6);
+      w.addSpacer(gap(6));
       const r = w.addStack();
       r.centerAlignContent();
       label(r, five.label + " ", 9, C.dim);
       label(r, limitPct(five) + "%", 9, limitColor(limitPct(five)), "bold");
-      r.addSpacer(5);
+      r.addSpacer(gap(5));
       addImg(r, progress(80, limitPct(five), limitColor(limitPct(five)), 5), 80, 5);
     }
     return;
   }
   const cw = contentWidth();
   header(w, d, "Claude 用量");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   tiles(w, [
     ["近 30 天實際", fmt(L.actual), "比前 30 天 " + change(L.actual, P.actual), C.actual],
     ["快取", fmt(L.cache), "占全部 " + cacheShare + "%", C.cache],
     ["今天", fmt(d.today.actual), "快取 " + fmt(d.today.cache), C.actual],
   ], cw);
   if (family === "medium") {
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     dailyChart(w, d, "actual", C.actual, cw, 26);
-    w.addSpacer(3);
+    w.addSpacer(gap(3));
     limitsLine(w, d, 10);
     w.addSpacer();
     return;
   }
-  w.addSpacer(16);
+  w.addSpacer(gap(16));
   label(w, "每日實際使用", 12, C.dim, "bold");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   dailyChart(w, d, "actual", C.actual, cw, 92);
   w.addSpacer();
-  mainLimits(d).forEach((x, i) => { if (i) w.addSpacer(12); limitRow(w, x, cw); });
+  mainLimits(d).forEach((x, i) => { if (i) w.addSpacer(gap(12)); limitRow(w, x, cw); });
 }
 
 function funPage(w, d, family) {
@@ -676,7 +707,7 @@ function funPage(w, d, family) {
   const saved = d.cost_nocache_usd ? Math.round((1 - d.cost_usd / d.cost_nocache_usd) * 100) : 0;
   if (family === "small") {
     header(w, d, "趣味");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "連續使用", 10, C.actual, "bold");
     label(w, d.streak + " 天", 26, C.text, "round");
     label(w, "30 天裡用了 " + d.active_days + " 天", 9, C.dim);
@@ -685,21 +716,22 @@ function funPage(w, d, family) {
     r.centerAlignContent();
     label(r, "快取省下 ", 10, C.dim);
     label(r, saved + "%", 13, C.cache, "round");
-    w.addSpacer(4);
-    addImg(w, bars(vals, C.cache, 146, 18, peak), 146, 18);
+    w.addSpacer(gap(4));
+    addImg(w, bars(vals, C.cache, smallWidth(), 18, peak), smallWidth(), 18);
     return;
   }
   const cw = contentWidth();
   header(w, d, "Claude 趣味統計");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   tiles(w, [
     ["連續使用", d.streak + " 天", "30 天用了 " + d.active_days + " 天", C.actual],
     ["最常用的時段", hourName(peak), "最常在星期" + days[topDay], C.actual],
     ["快取省下", saved + "%", "估 " + usd(d.cost_usd) + "／" + usd(d.cost_nocache_usd), C.cache],
   ], cw);
-  w.addSpacer(family === "large" ? 16 : 6);
-  if (family === "large") { label(w, "一天裡各時段的回覆數", 12, C.dim, "bold"); w.addSpacer(6); }
-  hourChart(w, d, cw, family === "large" ? 56 : 28);
+  w.addSpacer(gap(family === "large" ? 16 : 6));
+  if (family === "large") { label(w, "一天裡各時段的回覆數", 12, C.dim, "bold"); w.addSpacer(gap(6)); }
+  // The hour chart gives up height first on a short large widget (iPad).
+  hourChart(w, d, cw, family === "large" ? (widgetWidths()[1] < 330 ? 34 : 56) : 28);
   if (family === "medium") { w.addSpacer(); return; }
 
   w.addSpacer();
@@ -708,7 +740,7 @@ function funPage(w, d, family) {
   const g1 = w.addStack(); g1.spacing = 8;
   tile(g1, "最忙的一天", md(d.busiest.date), "實際 " + fmt(d.busiest.actual), C.actual, tw, 20);
   tile(g1, "最長的一次回覆", fmt((d.longest_reply || [0])[0]) + " token", "一次寫出的量", C.actual, tw, 20);
-  w.addSpacer(8);
+  w.addSpacer(gap(8));
   const g2 = w.addStack(); g2.spacing = 8;
   const top = (d.projects || [])[0];
   tile(g2, "最常待的專案", top ? top[0] : "—", top ? num(top[2]) + " 次回覆" : "", C.cache, tw, 17);
@@ -736,13 +768,13 @@ function morePage(w, d, family) {
   const tools = d.tools.map(([n, c]) => [TOOL_NAMES[n] || n, c]);
   if (family === "small") {
     header(w, d, "花絮");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "動手次數", 10, C.actual, "bold");
     label(w, fmt(d.tool_calls), 26, C.text, "round");
     label(w, "每天約 " + num(perDay) + " 次", 9, C.dim);
     w.addSpacer();
     label(w, "最常：" + tools[0][0] + " " + fmt(tools[0][1]), 10, C.text);
-    w.addSpacer(2);
+    w.addSpacer(gap(2));
     const r = w.addStack();
     r.centerAlignContent();
     label(r, "夜貓指數 ", 10, C.dim);
@@ -751,15 +783,15 @@ function morePage(w, d, family) {
   }
   const cw = contentWidth();
   header(w, d, "Claude 花絮");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   tiles(w, [
     ["動手次數", fmt(d.tool_calls), "每天約 " + num(perDay) + " 次", C.actual],
     ["對話", d.sessions + " 個", "子代理回覆占 " + subShare + "%", C.actual],
     ["夜貓指數", night + "%", "凌晨 0–5 點的回覆", C.cache],
   ], cw);
-  w.addSpacer(family === "large" ? 16 : 7);
-  if (family === "large") { label(w, "最常用的工具", 12, C.dim, "bold"); w.addSpacer(6); }
-  const n = family === "large" ? 4 : 3, rh = family === "large" ? 22 : 15;
+  w.addSpacer(gap(family === "large" ? 16 : 7));
+  if (family === "large") { label(w, "最常用的工具", 12, C.dim, "bold"); w.addSpacer(gap(6)); }
+  const n = family === "large" ? 4 : shortMedium() ? 2 : 3, rh = family === "large" ? 22 : 15;
   addImg(w, rankBars(tools.slice(0, n), cw, rh, family === "large" ? 96 : 84, fmt, family === "large" ? 12 : 10), cw, rh * n);
   if (family === "medium") { w.addSpacer(); return; }
 
@@ -778,7 +810,7 @@ function statusPage(w, d, family) {
   const c = counts(d), live = d.live;
   if (family === "small") {
     header(w, d, "狀態");
-    w.addSpacer(8);
+    w.addSpacer(gap(8));
     const r = w.addStack();
     [["等你", c.waiting, c.waiting ? C.warn : C.dim], ["新回覆", c.unread, C.cache],
      [c.bgTasks ? "執行・背景 " + c.bgTasks : "執行中", c.running, C.good]].forEach(([t, n, col], i) => {
@@ -790,14 +822,14 @@ function statusPage(w, d, family) {
     });
     w.addSpacer();
     heartbeatLine(w, d, 10, true);
-    w.addSpacer(3);
+    w.addSpacer(gap(3));
     const five = mainLimits(d)[0];
     if (five) label(w, five.label + " " + limitPct(five) + "%・" + resetText(five, true), 9, C.dim);
     return;
   }
   const cw = contentWidth(), big = family === "large";
   header(w, d, "Claude 工作狀態");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   tiles(w, [
     // Medium has no room for a second line in the tiles: the background count goes in the running tile's title.
     // Large gives the running tile a second line, and the others a blank one so the three stay the same height.
@@ -807,15 +839,15 @@ function statusPage(w, d, family) {
   ], cw, family === "large" ? 22 : 16);
   // Large: one line with the background task breakdown over all sessions.
   if (family === "large" && c.bgTasks) {
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "背景工作 " + c.bgTasks + " 個（" + c.bgSessions + " 個 session）" + (bgKindText(c.bgKinds) ? "：" + bgKindText(c.bgKinds) : ""), 11, C.good);
   }
-  if (family === "large" && d.agents) { w.addSpacer(3); label(w, agentText(d), 11, C.dim); }
-  w.addSpacer(family === "large" ? 14 : 6);
+  if (family === "large" && d.agents && !shortLarge()) { w.addSpacer(gap(3)); label(w, agentText(d), 11, C.dim); }
+  w.addSpacer(gap(family === "large" ? 14 : 6));
   // Large: four rows, or three when the background and agent lines above take their place.
-  const max = family === "large" ? (c.bgTasks || d.agents ? 3 : 4) : 2;
+  const max = family === "large" ? (shortLarge() ? 2 : c.bgTasks || d.agents ? 3 : 4) : shortMedium() ? 1 : 2;
   if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
-  live.slice(0, max).forEach(x => { sessionCard(w, x, cw, family === "large"); w.addSpacer(family === "large" ? 8 : 4); });
+  live.slice(0, max).forEach(x => { sessionCard(w, x, cw, family === "large"); w.addSpacer(gap(family === "large" ? 8 : 4)); });
   // Sessions archived in the Claude app are left out of the counts; say so, so they are not missed or wondered about.
   const more = [];
   if (live.length > max) more.push("還有 " + (live.length - max) + " 個");
@@ -824,7 +856,7 @@ function statusPage(w, d, family) {
   w.addSpacer();
   if (family === "large") {
     heartbeatLine(w, d, 12, !heartbeat(d).ok);  // problems: the first one only, so the line fits
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     limitsLine(w, d, 12);
   } else {
     const f = w.addStack();
@@ -856,7 +888,7 @@ function statBar(parent, name, pct, color, note, width) {
   n.size = new Size(S(28, 32), 0);
   label(n, name, S(9, 11), C.dim, "bold");
   addImg(r, progress(width, pct, color, S(6, 7)), width, S(6, 7));
-  r.addSpacer(5);
+  r.addSpacer(gap(5));
   if (note && note.tick) {  // live countdown until the 5-hour window refills
     liveDate(r, new Date(note.tick), "timer", S(9, 10), C.dim, S(9, 10) * 3.6);
     label(r, " 後回滿", S(9, 10), C.dim);
@@ -880,7 +912,7 @@ function petPage(w, d, family) {
     top.addSpacer();
     addImg(top, drawPet(m.mood, remoteOn, 84), 84, 84);
     top.addSpacer();
-    w.addSpacer(2);
+    w.addSpacer(gap(2));
     const t = label(w, m.text, 10, C.text, "bold");
     t.lineLimit = 2;
     t.centerAlignText();
@@ -894,29 +926,30 @@ function petPage(w, d, family) {
     return;
   }
   const cw = contentWidth();
-  const big = family === "large" ? 112 : 96;
+  // The pet shrinks on narrow widgets (iPad, Mac) so the bars beside it keep a usable width.
+  const big = Math.round(Math.min(family === "large" ? 112 : 96, cw * 0.32));
   const row = w.addStack();
   row.centerAlignContent();
   addImg(row, drawPet(m.mood, remoteOn, big), big, big);
-  row.addSpacer(10);
+  row.addSpacer(gap(10));
   const col = row.addStack();
   col.layoutVertically();
   const nameRow = col.addStack();
   nameRow.centerAlignContent();
   label(nameRow, "小克", S(15, 18), C.actual, "bold");
-  nameRow.addSpacer(6);
+  nameRow.addSpacer(gap(6));
   label(nameRow, "Lv." + lv, S(11, 13), C.dim, "bold");
-  col.addSpacer(S(4, 6));
+  col.addSpacer(gap(S(4, 6)));
   const colW = cw - big - 14;  // 4 pt to spare so iOS never has to shrink this column
   const bubble = card(col, colW, S([5, 8, 5, 8], [7, 10, 7, 10]));
   const t = label(bubble, m.text, S(11, 13), C.text, "bold");
   t.lineLimit = 2;
-  col.addSpacer(S(6, 10));
-  const bw = colW - S(28, 32) - S(92, 100);
+  col.addSpacer(gap(S(6, 10)));
+  const bw = Math.max(24, colW - S(28, 32) - Math.min(S(92, 100), Math.round(colW * 0.42)));
   if (hp !== null) statBar(col, "體力", hp, limitColor(100 - hp), five.source === "desktop" ? "舊紀錄" : hp >= 100 ? "滿滿的" : canTick(five) ? { tick: five.resets } : resetText(five, true).replace("重置", "回滿"), bw);
-  col.addSpacer(S(3, 6));
+  col.addSpacer(gap(S(3, 6)));
   statBar(col, "飽足", full, C.actual, "吃了 " + fmt(d.today.actual), bw);
-  col.addSpacer(S(3, 6));
+  col.addSpacer(gap(S(3, 6)));
   const ant = col.addStack();
   ant.centerAlignContent();
   const an = ant.addStack();
@@ -926,16 +959,16 @@ function petPage(w, d, family) {
     remoteOn ? C.good : hb.known && !hb.ok ? C.bad : C.dim, "bold");
 
   if (family === "large") {
-    w.addSpacer(16);
+    w.addSpacer(gap(16));
     // Sessions waiting on you first, then the running ones; at most three rows.
     const order = { question: 0, approval: 0, decide: 0, unread: 1, running: 2 };
     const rows = (d.live || []).slice().sort((a, b) => order[a.state] - order[b.state]).slice(0, 3);
     if (rows.length) {
       label(w, "小克幫你看著", 12, C.dim, "bold");
-      w.addSpacer(6);
-      rows.forEach((x, i) => { if (i) w.addSpacer(8); sessionCard(w, x, cw, false); });
+      w.addSpacer(gap(6));
+      rows.forEach((x, i) => { if (i) w.addSpacer(gap(8)); sessionCard(w, x, cw, false); });
     } else label(w, "沒有在跑或等你的 session，小克在發呆。", 13, C.dim);
-    if (d.archived_sessions > 0) { w.addSpacer(4); label(w, "已封存 " + d.archived_sessions + " 個不列入", 11, C.dim); }
+    if (d.archived_sessions > 0) { w.addSpacer(gap(4)); label(w, "已封存 " + d.archived_sessions + " 個不列入", 11, C.dim); }
     w.addSpacer();
     const f = w.addStack();
     f.centerAlignContent();
@@ -979,15 +1012,15 @@ function paceBar(width, now, proj, hex, h) {
 function paceTile(parent, x, p, windowHours, width) {
   const hex = paceHex(p), color = new Color(hex), s = card(parent, width);
   label(s, x.label + "・照目前速度", S(10, 11), C.dim, "bold");
-  s.addSpacer(2);
+  s.addSpacer(gap(2));
   const v = s.addStack();
   v.bottomAlignContent();
   label(v, p >= 100 ? "重置前" : "重置時約 ", S(10, 12), C.text, "bold");
   label(v, p >= 100 ? "會用完" : p + "%", S(18, 21), color, "round");
-  s.addSpacer(4);
+  s.addSpacer(gap(4));
   const bw = width - S(16, 20);
   addImg(s, paceBar(bw, limitPct(x), p, hex, 6), bw, 6);
-  s.addSpacer(4);
+  s.addSpacer(gap(4));
   let sub = "夠用，會剩約 " + (100 - p) + "%";
   if (p >= 100) {
     const t = runOutAt(x, windowHours);
@@ -1008,7 +1041,7 @@ function limitsPage(w, d, family) {
   const main = mainLimits(d);
   if (family === "small") {
     header(w, d, "額度");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     const r = w.addStack();
     main.slice(0, 2).forEach((x, i) => {
       if (i) r.addSpacer();
@@ -1016,7 +1049,7 @@ function limitsPage(w, d, family) {
       s.layoutVertically();
       s.centerAlignContent();
       addImg(s, ring(64, limitPct(x), limitColor(limitPct(x))), 64, 64);
-      s.addSpacer(3);
+      s.addSpacer(gap(3));
       label(s, x.label, 10, C.text, "bold");
     });
     w.addSpacer();
@@ -1026,7 +1059,7 @@ function limitsPage(w, d, family) {
   }
   const cw = contentWidth();
   header(w, d, "Claude 方案額度");
-  w.addSpacer(family === "large" ? 10 : 6);
+  w.addSpacer(gap(family === "large" ? 10 : 6));
   const size = family === "large" ? 76 : 62;
   const half = Math.floor((cw - 8) / 2);
   const r = w.addStack();
@@ -1037,11 +1070,11 @@ function limitsPage(w, d, family) {
     c.centerAlignContent();
     const p = limitPct(x);
     addImg(c, ring(size, p, limitColor(p)), size, size);
-    c.addSpacer(8);
+    c.addSpacer(gap(8));
     const t = c.addStack();
     t.layoutVertically();
     label(t, x.label, S(12, 15), C.text, "bold");
-    t.addSpacer(S(2, 4));
+    t.addSpacer(gap(S(2, 4)));
     const rs = resetText(x, true);
     // Large: just the time left (「1 小時 49 分」) so it fits beside the ring; medium keeps 「還有 …」.
     let left = rs.endsWith("後重置") ? rs.replace("後重置", "") : rs;
@@ -1061,7 +1094,7 @@ function limitsPage(w, d, family) {
     } else if (x.at) label(t, shortTime(x.at), S(9, 11), C.dim);
   });
   const extra = list.filter(x => x.label.startsWith("每週 "));
-  w.addSpacer(family === "large" ? 18 : 6);
+  w.addSpacer(gap(family === "large" ? 18 : 6));
   if (family === "medium") {
     heartbeatLine(w, d, 9, false);
     w.addSpacer();
@@ -1073,7 +1106,7 @@ function limitsPage(w, d, family) {
     const pr = w.addStack();
     pr.spacing = 8;
     paces.forEach(([x, p]) => paceTile(pr, x, p, x.label === "5 小時" ? 5 : 168, tw));
-    w.addSpacer(16);
+    w.addSpacer(gap(16));
   }
   extra.forEach(x => { limitRow(w, x, cw); });
   w.addSpacer();
@@ -1122,8 +1155,8 @@ function calendarPage(w, d, family) {
   const cal = d.calendar;
   if (family === "small") {
     header(w, d, "日曆");
-    w.addSpacer(6);
-    const cw = 146;
+    w.addSpacer(gap(6));
+    const cw = smallWidth();
     const img = calendarGrid(cal.slice(-84), 12, cw, 2, false);
     addImg(w, img, cw, img.size.height);
     w.addSpacer();
@@ -1137,20 +1170,20 @@ function calendarPage(w, d, family) {
   const cw = contentWidth();
   const active = cal.filter(x => x[1] > 0).length;
   header(w, d, "Claude 日曆");
-  w.addSpacer(family === "large" ? 10 : 6);
+  w.addSpacer(gap(family === "large" ? 10 : 6));
   if (family === "large") {
     tiles(w, [
       ["目前連續", d.streak + " 天", "今天也有用", C.actual],
       ["最長連續", (d.best_streak || d.streak) + " 天", "有紀錄以來", C.actual],
       ["半年用了", active + " 天", "共 " + cal.length + " 天", C.cache],
     ], cw);
-    w.addSpacer(14);
+    w.addSpacer(gap(14));
   }
   // Large: 20 weeks so the squares are bigger and easier to read; medium fits half a year.
   const weeks = family === "large" ? 20 : 26;
   const img = calendarGrid(cal.slice(-(weeks * 7)), weeks, cw, family === "large" ? 3 : 2, true);
   addImg(w, img, cw, img.size.height);
-  if (family === "large") w.addSpacer(); else w.addSpacer(4);  // large: legend sits at the bottom
+  if (family === "large") w.addSpacer(); else w.addSpacer(gap(4));  // large: legend sits at the bottom
   if (family === "medium") {
     label(w, "近半年用了 " + active + " 天・目前連續 " + d.streak + " 天・最長 " + (d.best_streak || d.streak) + " 天", 10, C.dim);
     w.addSpacer();
@@ -1175,7 +1208,7 @@ function calendarPage(w, d, family) {
     dc.setFillColor(new Color("#d97757", a));
     dc.fillPath();
     addImg(legend, dc.getImage(), 10, 10);
-    legend.addSpacer(2);
+    legend.addSpacer(gap(2));
   });
   label(legend, " 多", 9, C.dim);
   w.addSpacer();
@@ -1239,14 +1272,14 @@ function lockPage(w, d, family) {
   h.addSpacer();
   if (c.waiting) label(h, "等你 " + c.waiting, 11, white, "bold");
   else if (c.running) label(h, "執行中 " + c.running, 11, soft);
-  w.addSpacer(2);
+  w.addSpacer(gap(2));
   if (five) {
     const r = w.addStack();
     r.centerAlignContent();
     label(r, "5 小時 " + p5 + "%", 12, white, "bold");
     r.addSpacer();
     if (canTick(five)) liveDate(r, new Date(five.resets), "timer", 11, soft, 46);
-    w.addSpacer(3);
+    w.addSpacer(gap(3));
     const dc = newImage(150, 5);
     const t = new Path();
     t.addRoundedRect(new Rect(0, 0, 150, 5), 2.5, 2.5);
@@ -1261,7 +1294,7 @@ function lockPage(w, d, family) {
       dc.fillPath();
     }
     addImg(w, dc.getImage(), 150, 5);
-    w.addSpacer(3);
+    w.addSpacer(gap(3));
   }
   label(w, (week ? "每週 " + limitPct(week) + "%・" : "") + "今天 " + fmt(d.today.actual), 11, soft);
 }
@@ -1305,7 +1338,7 @@ function insightPage(w, d, family) {
   const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + " 秒";
   if (family === "small") {
     header(w, d, "洞察");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "你說一句，它回", 10, C.actual, "bold");
     label(w, perPrompt + " 次", 26, C.text, "round");
     label(w, "近 30 天 " + num(i.prompts) + " 句話", 9, C.dim);
@@ -1318,34 +1351,35 @@ function insightPage(w, d, family) {
   }
   const cw = contentWidth();
   header(w, d, "Claude 洞察");
-  w.addSpacer(family === "large" ? 10 : 6);
+  w.addSpacer(gap(family === "large" ? 10 : 6));
   tiles(w, [
     ["你說一句，它回", perPrompt + " 次", "近 30 天 " + num(i.prompts) + " 句話", C.actual],
     ["思考占輸出", thinkShare + "%", "中位數想 " + sec(i.think_ms_median), C.cache],
     ["工具成功率", okRate + "%", num(i.tool_errors) + " 次出錯", okRate >= 97 ? C.good : C.warn],
   ], cw);
   if (family === "medium") {
-    w.addSpacer(8);
+    w.addSpacer(gap(8));
     label(w, "每回合平均動手 " + toolsPerTurn + " 次・被你中斷 " + (i.interrupts || 0) + " 次・壓縮對話 " + (i.compactions || 0) + " 次", 10, C.dim);
     const top = (i.sub_models || [])[0], subTotal = (i.sub_models || []).reduce((a, x) => a + x[1], 0);
     if (top) {
-      w.addSpacer(3);
+      w.addSpacer(gap(3));
       label(w, "子代理最常用 " + modelName(top[0]) + "（" + Math.round(top[1] / subTotal * 100) + "%）・自動核准 " + num(i.perm_accept || 0) + " 次", 10, C.dim);
     }
     w.addSpacer();
     return;
   }
-  w.addSpacer(14);
+  w.addSpacer(gap(14));
   label(w, "子代理用的模型" + (d.agents ? "（30 天 " + num(d.agents.d30) + " 個代理）" : ""), 12, C.dim, "bold");
-  w.addSpacer(6);
-  const sm = (i.sub_models || []).slice(0, 4).map(([m, n]) => [modelName(m), n]);
+  w.addSpacer(gap(6));
+  // A short large widget (iPad, iPad mini) lists three models instead of four so everything fits.
+  const sm = (i.sub_models || []).slice(0, widgetWidths()[1] < 280 ? 2 : widgetWidths()[1] < 330 ? 3 : 4).map(([m, n]) => [modelName(m), n]);
   if (sm.length) addImg(w, rankBars(sm, cw, 20, 96, num, 12), cw, 20 * sm.length);
   w.addSpacer();
   const tw = Math.floor((cw - 8) / 2);
   const g1 = w.addStack(); g1.spacing = 8;
   tile(g1, "自動核准", num(i.perm_accept || 0) + " 次", "你親手核准 " + num(i.perm_user || 0) + "・擋下 " + num(i.perm_reject || 0), C.good, tw, 18);
   tile(g1, "壓縮對話", (i.compactions || 0) + " 次", "通常在 " + fmt(i.compact_tokens_median || 0) + " token 時", C.cache, tw, 18);
-  w.addSpacer(8);
+  w.addSpacer(gap(8));
   const g2 = w.addStack(); g2.spacing = 8;
   tile(g2, "每回合動手", toolsPerTurn + " 次", "被你中斷 " + (i.interrupts || 0) + " 次", C.actual, tw, 18);
   const v = i.versions || [];
@@ -1361,12 +1395,12 @@ function speedPage(w, d, family) {
   const tps = n => n === null || n === undefined ? "—" : Math.round(n) + "";
   if (family === "small") {
     header(w, d, "速度");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, modelName(main[0]) + " 生成", 10, C.actual, "bold");
     const r = w.addStack();
     r.centerAlignContent();
     label(r, tps(main[3]), 28, C.text, "round");
-    r.addSpacer(3);
+    r.addSpacer(gap(3));
     label(r, "tok/s", 11, C.dim, "bold");
     label(w, "等第一個字 " + main[4] + " 秒", 9, C.dim);
     w.addSpacer();
@@ -1375,16 +1409,16 @@ function speedPage(w, d, family) {
   }
   const cw = contentWidth();
   header(w, d, "Claude 速度");
-  w.addSpacer(family === "large" ? 10 : 6);
+  w.addSpacer(gap(family === "large" ? 10 : 6));
   if (family === "large") {
     tiles(w, [
       ["最常用・" + modelName(main[0]), tps(main[3]) + " tok/s", num(main[1]) + " 次回覆", C.actual],
       ["最快・" + modelName(fastest[0]), tps(fastest[3]) + " tok/s", "生成速度", C.good],
       ["等第一個字", main[4] + " 秒", modelName(main[0]) + " 中位數", C.cache],
     ], cw, 20);
-    w.addSpacer(14);
+    w.addSpacer(gap(14));
     label(w, "生成速度（tok/s，扣掉等第一個字的時間）", 12, C.dim, "bold");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
   }
   const n = family === "large" ? 5 : 4, rh = family === "large" ? 22 : 21;
   const list = sp.slice(0, n).map(x => [modelName(x[0]), x[3]]);
@@ -1393,7 +1427,7 @@ function speedPage(w, d, family) {
   w.addSpacer();
   sp.slice(0, 2).forEach(x => {
     label(w, modelName(x[0]) + "　思考 " + tps(x[5]) + "・工具輸入 " + tps(x[6]) + "・含等待 " + tps(x[2]) + " tok/s", 11, C.dim);
-    w.addSpacer(3);
+    w.addSpacer(gap(3));
   });
 }
 
@@ -1412,19 +1446,19 @@ function costPage(w, d, family) {
   const priceNote = priceDate ? "API 牌價 " + priceDate + " 更新" : "內建 API 牌價";
   if (family === "small") {
     header(w, d, "費用");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "近 30 天 API 估價", 10, C.actual, "bold");
     label(w, usd(total), 26, C.text, "round");
     label(w, "是 $" + plan + " 方案的 " + times + " 倍", 9, C.dim);
     w.addSpacer();
-    addImg(w, bars(vals, C.actual, 146, 22, vals.length - 1), 146, 22);
-    w.addSpacer(4);
+    addImg(w, bars(vals, C.actual, smallWidth(), 22, vals.length - 1), smallWidth(), 22);
+    w.addSpacer(gap(4));
     label(w, "今天 " + usd(today) + "・" + priceNote, 9, C.dim);
     return;
   }
   const cw = contentWidth();
   header(w, d, "Claude 費用（API 估價）");
-  w.addSpacer(family === "large" ? 10 : 6);
+  w.addSpacer(gap(family === "large" ? 10 : 6));
   tiles(w, [
     ["近 30 天", usd(total), "$" + plan + " 方案的 " + times + " 倍", C.actual],
     ["今天", usd(today), month ? "本月 " + usd(month[1]) : "", C.actual],
@@ -1432,25 +1466,27 @@ function costPage(w, d, family) {
   ], cw);
   const n = c.daily.length, ticks = [[0, md(c.daily[0][0])], [Math.floor(n / 2), md(c.daily[Math.floor(n / 2)][0])], [n - 1, md(c.daily[n - 1][0])]];
   if (family === "medium") {
-    w.addSpacer(6);
-    addImg(w, labeledBars(vals, C.actual, cw, 26, ticks), cw, 38);
-    w.addSpacer(3);
-    label(w, priceNote + "；訂閱方案每月 $" + plan + "，不按 token 計費", 9, C.dim);
+    w.addSpacer(gap(6));
+    addImg(w, labeledBars(vals, C.actual, cw, shortMedium() ? 16 : 26, ticks), cw, shortMedium() ? 28 : 38);
+    w.addSpacer(gap(3));
+    if (!shortMedium()) label(w, priceNote + "；訂閱方案每月 $" + plan + "，不按 token 計費", 9, C.dim);
     w.addSpacer();
     return;
   }
-  w.addSpacer(12);
+  w.addSpacer(gap(12));
   label(w, "每日估價（" + priceNote + "；訂閱不按 token 計費）", 12, C.dim, "bold");
-  w.addSpacer(5);
+  w.addSpacer(gap(5));
   addImg(w, labeledBars(vals, C.actual, cw, 32, ticks), cw, 44);
-  w.addSpacer(8);
+  w.addSpacer(gap(8));
   label(w, "各模型（近 30 天）", 12, C.dim, "bold");
-  w.addSpacer(5);
+  w.addSpacer(gap(5));
   const ml = (c.models || []).slice(0, 3).map(([m, v]) => [modelName(m), v]);
   if (ml.length) addImg(w, rankBars(ml, cw, 19, 96, usd, 12), cw, 19 * ml.length);
-  w.addSpacer(8);
+  // A short large widget (iPad, Mac) has no room for the months as well.
+  if (shortLarge()) { w.addSpacer(); return; }
+  w.addSpacer(gap(8));
   label(w, "各月份（有紀錄的天數）", 12, C.dim, "bold");
-  w.addSpacer(5);
+  w.addSpacer(gap(5));
   const mo = (c.months || []).slice(-3).reverse().map(([k, v, days]) => [Number(k.slice(5)) + " 月・" + days + " 天", v]);
   if (mo.length) addImg(w, rankBars(mo, cw, 19, 96, usd, 12), cw, 19 * mo.length);
   w.addSpacer();
@@ -1668,14 +1704,15 @@ function bgTaskRow(w, t, width, withSession) {
   const r = c.addStack();
   r.centerAlignContent();
   sym(r, BG_ICON[t.kind] || "bolt.fill", S(9, 11), C.good, "⚡");
-  r.addSpacer(S(4, 6));
+  r.addSpacer(gap(S(4, 6)));
   label(r, t.label || BG_KIND[t.kind] || "背景工作", S(10, 12), C.text).minimumScaleFactor = 0.8;
   r.addSpacer();
   // A Workflow shows how many of its agents are done; everything else how long it has run.
   const right = t.agents_total ? t.agents_done + "／" + t.agents_total + " 個代理" : elapsedText(t.started);
   label(r, right, S(9, 11), C.good, "bold");
   if (withSession) {
-    const sub = (BG_KIND[t.kind] || "") + "・" + t.session + (t.agents_total && t.started ? "・已跑 " + elapsedText(t.started) : "");
+    const ph = t.workflow && t.workflow.phase ? "・階段 " + t.workflow.phase : "";
+    const sub = (BG_KIND[t.kind] || "") + "・" + t.session + ph + (t.agents_total && t.started ? "・已跑 " + elapsedText(t.started) : "");
     label(c, sub, S(9, 10), C.dim);
   }
 }
@@ -1688,7 +1725,7 @@ function backgroundPage(w, d, family) {
   const recentText = recent.length ? "最近一小時完成 " + recent.length + " 個" + (failed ? "（" + failed + " 個沒成功）" : "") : "";
   if (family === "small") {
     header(w, d, "背景工作");
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, tasks.length + " 個", 28, tasks.length ? C.good : C.dim, "round");
     label(w, tasks.length ? bgKindText(kinds) : "沒有在跑的背景工作", 10, C.dim);
     w.addSpacer();
@@ -1700,7 +1737,7 @@ function backgroundPage(w, d, family) {
   }
   const cw = contentWidth(), big = family === "large";
   header(w, d, "背景工作");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   const items = [
     ["在跑", tasks.length + " 個", big ? bgKindText(kinds) || " " : "", tasks.length ? C.good : C.dim],
     ["一小時內完成", recent.length + " 個", big ? (failed ? failed + " 個沒成功" : " ") : "", failed ? C.warn : C.cache],
@@ -1708,26 +1745,26 @@ function backgroundPage(w, d, family) {
   // Sub-agents: running now, with today's and the 30-day totals under it on large.
   if (d.agents) items.push(["代理在跑", agentsRunning(d) + " 個", big ? "今天 " + num(d.agents.today) + "・30 天 " + num(d.agents.d30) : "", C.actual]);
   tiles(w, items, cw, big ? 22 : 16);
-  w.addSpacer(big ? 12 : 6);
+  w.addSpacer(gap(big ? 12 : 6));
   // Large: room for five tasks, or three when the 剛完成 list below needs space.
-  const max = big ? (recent.length ? 3 : 5) : 2;
+  const max = big ? (recent.length ? (shortLarge() ? 2 : 3) : (shortLarge() ? 3 : 5)) : 2;
   if (!tasks.length) label(w, "目前沒有在跑的背景工作", big ? 13 : 11, C.dim);
-  tasks.slice(0, max).forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(big ? 6 : 4); });
+  tasks.slice(0, max).forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(gap(big ? 6 : 4)); });
   if (tasks.length > max) label(w, "還有 " + (tasks.length - max) + " 個", big ? 11 : 9, C.dim);
   if (big && recent.length) {
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     label(w, "剛完成", 12, C.dim, "bold");
-    w.addSpacer(4);
+    w.addSpacer(gap(4));
     recent.slice(0, 2).forEach(t => {
       const r = w.addStack();
       r.centerAlignContent();
       const ok = t.status === "completed";
       sym(r, ok ? "checkmark.circle.fill" : "xmark.circle.fill", 11, ok ? C.good : C.bad, ok ? "✓" : "✗");
-      r.addSpacer(5);
+      r.addSpacer(gap(5));
       label(r, t.label || BG_KIND[t.kind] || "背景工作", 11, C.text);
       r.addSpacer();
       label(r, shortTime(t.ended).split(" ")[1], 10, C.dim);
-      w.addSpacer(3);
+      w.addSpacer(gap(3));
     });
   }
   w.addSpacer();
@@ -1751,7 +1788,7 @@ function sessionTimePage(w, d, family) {
   const longestTurn = (tu.longest || [])[0];
   if (family === "small") {
     header(w, d, "Session 時間");
-    w.addSpacer(4);
+    w.addSpacer(gap(4));
     if (now0) {
       label(w, "現在跑最久", 10, C.dim, "bold");
       label(w, secText(now0.sec), 22, C.good, "round");
@@ -1768,14 +1805,14 @@ function sessionTimePage(w, d, family) {
   }
   const cw = contentWidth(), big = family === "large";
   header(w, d, "Session 時間");
-  w.addSpacer(6);
+  w.addSpacer(gap(6));
   tiles(w, [
     ["現在這回合", now0 ? secText(now0.sec) : "沒在跑", big ? (now0 ? now0.title : " ") : "", now0 ? C.good : C.dim],
     ["最長一回合", longestTurn ? secText(longestTurn.sec) : "—", big ? (longestTurn ? md(longestTurn.at.slice(0, 10)) + "・" + longestTurn.title : " ") : "", C.actual],
     ["今天工作", minText(st.today_active_min), big ? (tu.today_count || 0) + " 回合" : "", C.cache],
   ], cw, big ? 17 : 15);
   if (big) {
-    w.addSpacer(6);
+    w.addSpacer(gap(6));
     const ls = st.longest_stretch || {};
     tiles(w, [
       ["一回合中位數", secText(tu.median_sec || 0), "10% 超過 " + secText(tu.p90_sec || 0), C.dim],
@@ -1783,33 +1820,112 @@ function sessionTimePage(w, d, family) {
       ["一般 session", minText(st.median_active_min), "30 天 " + st.count + " 個", C.cache],
     ], cw, 15);
   }
-  w.addSpacer(big ? 10 : 6);
-  if (big) { label(w, "跑最久的 session（近 30 天工作時間）", 11, C.dim, "bold"); w.addSpacer(4); }
-  const max = big ? 3 : 2;
+  w.addSpacer(gap(big ? 10 : 6));
+  if (big) { label(w, "跑最久的 session（近 30 天工作時間）", 11, C.dim, "bold"); w.addSpacer(gap(4)); }
+  const max = big ? (shortLarge() ? 2 : 3) : 2;
   const longest = Math.max(1, ...top.map(r => r.active_min));
   top.slice(0, max).forEach(r => {
     const c = card(w, cw, S([5, 8, 5, 8], [6, 10, 6, 10]));
     const row = c.addStack();
     row.centerAlignContent();
-    if (liveTitles.has(r.title)) { sym(row, "bolt.fill", S(9, 11), C.good, "⚡"); row.addSpacer(4); }
+    if (liveTitles.has(r.title)) { sym(row, "bolt.fill", S(9, 11), C.good, "⚡"); row.addSpacer(gap(4)); }
     label(row, r.title + (r.archived ? "（已封存）" : ""), S(10, 12), C.text).minimumScaleFactor = 0.8;
     row.addSpacer();
     label(row, minText(r.active_min), S(10, 12), C.actual, "bold");
     if (big) {
-      c.addSpacer(2);
+      c.addSpacer(gap(2));
       addImg(c, progress(cw - 20, Math.round(r.active_min / longest * 100), C.actual, 4), cw - 20, 4);
-      c.addSpacer(2);
+      c.addSpacer(gap(2));
       label(c, "從開始到最後 " + minText(r.span_min) + "・最長連續 " + minText(r.stretch_min) + "・" + num(r.replies) + " 次回覆", 9, C.dim);
     }
-    w.addSpacer(big ? 5 : 4);
+    w.addSpacer(gap(big ? 5 : 4));
   });
   w.addSpacer();
   if (big) label(w, "30 天 " + num(tu.count || 0) + " 回合・總工作 " + minText(st.total_active_min) + "・" + agentText(d), 10, C.dim);
   else heartbeatLine(w, d, 9, true);
 }
 
+// ---- 流程：Workflow（多代理工作流程）跑到哪個階段、哪些代理在跑 ----
+function phaseLine(wf) {
+  // 「✓ Implement・✓ Review・● Fix 2/4・○ Arbitrate」
+  return (wf.phases || []).map(p => (p.total && p.done >= p.total ? "✓ " : p.name === wf.phase ? "● " : p.total ? "● " : "○ ") +
+    p.name + (p.total && p.done < p.total ? " " + p.done + "/" + p.total : "")).join("・");
+}
+function workflowCard(w, t, width, big) {
+  const wf = t.workflow || {}, c = card(w, width, S([6, 8, 6, 8], [8, 10, 8, 10]));
+  const r = c.addStack();
+  r.centerAlignContent();
+  sym(r, BG_ICON.workflow, S(9, 11), C.good, "⚡");
+  r.addSpacer(gap(S(4, 6)));
+  label(r, t.label || "Workflow", S(10, 12), C.text, "bold").minimumScaleFactor = 0.75;
+  r.addSpacer();
+  label(r, (t.agents_done || 0) + "／" + (t.agents_total || 0), S(10, 12), C.good, "bold");
+  c.addSpacer(gap(S(3, 4)));
+  addImg(c, progress(width - S(16, 20), Math.round((t.agents_done || 0) / Math.max(1, t.agents_total || 0) * 100), C.good, S(4, 5)),
+    width - S(16, 20), S(4, 5));
+  c.addSpacer(gap(S(3, 4)));
+  const at = (wf.phase ? "階段 " + wf.phase : "") + (t.started ? "・已跑 " + elapsedText(t.started) : "") +
+    (wf.failed ? "・" + wf.failed + " 個沒結果" : "");
+  label(c, at.replace(/^・/, ""), S(9, 10), wf.failed ? C.warn : C.dim);
+  if (big) {
+    if ((wf.phases || []).length) { c.addSpacer(gap(2)); label(c, phaseLine(wf), 9, C.dim).lineLimit = 2; }
+    if ((wf.running || []).length) { c.addSpacer(gap(2)); label(c, "在跑：" + wf.running.slice(0, 4).join("、") + (wf.running.length > 4 ? " 等 " + wf.running.length + " 個" : ""), 9, C.good); }
+    label(c, t.session, 9, C.dim);
+  }
+}
+function workflowPage(w, d, family) {
+  w.url = "claude://";
+  if (!("bg_tasks" in d)) return oldData(w, "Workflow", d);
+  const flows = (d.bg_tasks || []).filter(t => t.kind === "workflow");
+  const done = (d.bg_recent || []).filter(t => t.kind === "workflow");
+  if (family === "small") {
+    header(w, d, "Workflow");
+    w.addSpacer(gap(4));
+    const t = flows[0];
+    if (!t) {
+      label(w, "沒有在跑", 18, C.dim, "round");
+      w.addSpacer();
+      if (done.length) label(w, "一小時內完成 " + done.length + " 個", 10, C.dim);
+      return;
+    }
+    label(w, t.label || "Workflow", 10, C.text, "bold").lineLimit = 2;
+    w.addSpacer(gap(3));
+    label(w, (t.agents_done || 0) + "／" + (t.agents_total || 0) + " 個代理", 18, C.good, "round");
+    addImg(w, progress(smallWidth(), Math.round((t.agents_done || 0) / Math.max(1, t.agents_total || 0) * 100), C.good, 5), smallWidth(), 5);
+    w.addSpacer();
+    if (t.workflow && t.workflow.phase) label(w, "階段 " + t.workflow.phase, 10, C.dim, "bold");
+    if (flows.length > 1) label(w, "還有 " + (flows.length - 1) + " 個流程", 9, C.dim);
+    else if (t.started) label(w, "已跑 " + elapsedText(t.started), 9, C.dim);
+    return;
+  }
+  const cw = contentWidth(), big = family === "large";
+  header(w, d, "Workflow");
+  w.addSpacer(gap(6));
+  if (!flows.length) label(w, "目前沒有在跑的 Workflow", big ? 13 : 11, C.dim);
+  const max = big ? 2 : 1;
+  flows.slice(0, max).forEach((t, i) => { if (i) w.addSpacer(gap(6)); workflowCard(w, t, cw, big); });
+  if (flows.length > max) { w.addSpacer(gap(4)); label(w, "還有 " + (flows.length - max) + " 個流程", big ? 11 : 9, C.dim); }
+  if (big && done.length) {
+    w.addSpacer(gap(8));
+    label(w, "一小時內完成", 11, C.dim, "bold");
+    done.slice(0, 2).forEach(t => {
+      const r = w.addStack();
+      r.centerAlignContent();
+      const ok = t.status === "completed";
+      sym(r, ok ? "checkmark.circle.fill" : "xmark.circle.fill", 11, ok ? C.good : C.bad, ok ? "✓" : "✗");
+      r.addSpacer(gap(5));
+      label(r, t.label || "Workflow", 11, C.text);
+      r.addSpacer();
+      label(r, shortTime(t.ended).split(" ")[1], 10, C.dim);
+    });
+  }
+  w.addSpacer();
+  if (big) label(w, agentText(d), 10, C.dim);
+  else heartbeatLine(w, d, 9, true);
+}
+
 // ---------- 主程式 ----------
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage]];
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -1820,6 +1936,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("流程") || p.includes("workflow")) return workflowPage;
   if (p.includes("背景") || p.includes("background")) return backgroundPage;
   if (p.includes("時間") || p.includes("session")) return sessionTimePage;
   if (p.includes("費用") || p.includes("cost")) return costPage;
@@ -1879,8 +1996,17 @@ function nextRefresh(data) {
 
 function build(page, data, family) {
   // iPad extra large sizes (9): use the roomy large layout; it sits centred in the wider widget.
+  XL = family === "extraLarge";
   if (family === "extraLarge" || family === "extraLargePortrait") family = "large";
   BIG = family === "large";
+  // Layouts were drawn for an iPhone 15 (small 158, medium 338×158, large 338×354 pt). A smaller widget (iPad,
+  // iPad mini; on iPad large is square, so also shorter) gets text and spacing scaled by the tighter of width and
+  // height: text down to 72%, fixed gaps by the square of that.
+  const ww = widgetWidths(), padLarge = family === "large" && Device.isPad && Device.isPad();
+  const fit = family === "small" ? ww[0] / 158
+    : Math.min(ww[1] / 338, family === "large" ? (padLarge ? ww[1] : ww[1] * 1.047) / 354 : ww[0] / 158);
+  FONT_K = String(family).startsWith("accessory") ? 1 : Math.max(0.72, Math.min(1, fit));
+  SPACE_K = String(family).startsWith("accessory") ? 1 : Math.max(0.5, Math.min(1, fit) ** 2);
   const w = newWidget();
   if (!String(family).startsWith("accessory")) {  // the lock screen keeps the system's own background
     if (!applyTheme(w)) w.backgroundColor = C.bg;  // a gradient theme sets its own background
@@ -1888,7 +2014,7 @@ function build(page, data, family) {
   w.refreshAfterDate = nextRefresh(data);
   if (!data) {
     header(w, null, "Claude");
-    w.addSpacer(8);
+    w.addSpacer(gap(8));
     label(w, "暫時讀不到用量資料", 13, C.text, "bold");
     const t = label(w, "iCloud 可能還在同步，稍後會自動重試；也可以點一下小工具重新執行。", 10, C.dim);
     t.lineLimit = 3;
@@ -1898,11 +2024,11 @@ function build(page, data, family) {
   } else {
     page(w, data, family);
     if (hasUpdate() && family !== "small") {
-      w.addSpacer(2);
+      w.addSpacer(gap(2));
       const u = w.addStack();
       u.addSpacer();
       sym(u, "arrow.down.circle.fill", 9, C.cache, "↓");
-      u.addSpacer(3);
+      u.addSpacer(gap(3));
       label(u, "有新版 " + MEMO.latest + "，在 Scriptable 執行腳本即可更新", 8, C.cache);
     }
   }

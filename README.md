@@ -48,6 +48,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 | Claude Token 用量・洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
 | Claude Token 用量・背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功） |
 | Claude Token 用量・時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
+| Claude Token 用量・流程 | Workflow | 還在跑的多代理工作流程：完成幾個代理、目前在哪個階段、各階段進度（✓ 完成／● 進行中／○ 還沒開始）、哪些代理在跑、跑了多久；一小時內完成的流程 |
 
 另外還有**鎖定畫面小工具**（圓形、長方形、單行）與 **Siri 語音摘要**，見下方。
 
@@ -134,6 +135,30 @@ Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著�
 - **一回合**：從你送出一句話，到下一句話之前 Claude 的最後一則回覆。「現在這回合」是還在跑的 session 從你最後一句話到現在。
 - **一般 session**：近 30 天有 3 次以上回覆的 session，工作時間的中位數。
 - **代理數**：每個子代理（Agent 工具或 Workflow 派出的）都有一個自己的紀錄檔，數紀錄檔的數量算今天與近 30 天；「在跑」是背景子代理加上還在跑的 Workflow 尚未完成的代理。狀態頁（大）、背景工作頁與洞察頁都會顯示。
+
+### Workflow
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/16-workflow-small.png" width="170" alt="Workflow・小"> | <img src="docs/images/widgets/16-workflow-medium.png" width="340" alt="Workflow・中"> | <img src="docs/images/widgets/16-workflow-large.png" width="340" alt="Workflow・大"> |
+
+Mac 匯出讀每個背景 Workflow 的進度紀錄（`journal.jsonl`）與腳本開頭宣告的階段：哪些代理開始了、完成了、沒有結果，各在哪個階段；
+還沒開始的階段也會列出來。「背景工作」頁的 Workflow 列也會顯示目前階段。
+
+### 在 iPad 與 Mac 上
+
+| iPad（大） | iPad（特大） |
+| :-: | :-: |
+| <img src="docs/images/widgets/17-ipad-status-large.png" width="300" alt="iPad・狀態・大"> | <img src="docs/images/widgets/17-ipad-workflow-xl.png" width="600" alt="iPad・Workflow・特大"> |
+
+| Mac（中） | Mac（大） |
+| :-: | :-: |
+| <img src="docs/images/widgets/18-mac-time-medium.png" width="330" alt="Mac・Session 時間・中"> | <img src="docs/images/widgets/18-mac-pet-large.png" width="330" alt="Mac・寵物・大"> |
+
+- 寬度照 Apple 人機介面指南的小工具尺寸表算（iPhone 依螢幕大小；iPad 用裝置上的實際尺寸）。iPad 的小工具比 iPhone 窄也比較矮，文字與間距會等比縮小（文字最多縮到 72%），內容最多的幾頁在較矮的尺寸少列一段（例如狀態頁少列一個 session、費用頁不列各月份）。
+- iPad 與 Mac 的特大尺寸用大尺寸的版面，寬度拉滿。
+- Mac 沒有公布尺寸表，用 329 pt 寬（中、大）當下限，內容一定放得下。
+- 預覽器加 `&device=iphone15|ipad11|ipadmini|mac` 可以看各裝置的尺寸；發布前用它檢查過 13 頁 × 5 種裝置 × 各尺寸都沒有超出或擠在一起。
 
 ### 速度
 
@@ -283,7 +308,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
   ```
 
   用瀏覽器開 `http://127.0.0.1:8765/?data=sample.json`（示範資料），一次看 10 頁 × 3 尺寸（加 `&lock=1` 看鎖定畫面）；
-  `&pages=狀態,寵物` 只看指定頁；`&pages=寵物&only=large&shot=1` 只畫一個小工具（README 的圖就是這樣截的）。想看自己的資料，把 iCloud 的 `claude-usage.json` 複製到 `tools/preview/`，網址拿掉 `?data=sample.json`。
+  `&pages=狀態,寵物` 只看指定頁；`&device=ipad11`（或 `iphone15`、`ipadmini`、`mac`）換成其他裝置的小工具尺寸；`&pages=寵物&only=large&shot=1` 只畫一個小工具（README 的圖就是這樣截的）。想看自己的資料，把 iCloud 的 `claude-usage.json` 複製到 `tools/preview/`，網址拿掉 `?data=sample.json`。
   超出邊框的會標紅框。預覽器的尺寸是在 402pt 寬的 iPhone 量的（中、大 360pt 寬，大尺寸 359pt 高），
   實機字寬會略有差異，最後以手機為準。
 - 改完把 `.js` 覆蓋到 iCloud 的 Scriptable 資料夾（或貼進 Scriptable），在 Scriptable 裡執行一次即生效。
