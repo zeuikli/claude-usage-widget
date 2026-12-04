@@ -26,7 +26,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.5";
+const VERSION = "2026.12.05.6";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1733,44 +1733,61 @@ function backgroundPage(w, d, family) {
   heartbeatLine(w, d, big ? 11 : 9, true);
 }
 
-// ---- 時間：哪個 session 跑最久、今天與近 30 天的工作時間 ----
+// ---- 時間：哪個 session 跑最久、現在這回合跑多久、回合與工作時間 ----
+function secText(sec) { return sec < 60 ? Math.round(sec) + " 秒" : minText(sec / 60); }
+// Live sessions still working, with how long their current turn (since your last prompt) has run; longest first.
+function runningTurns(d) {
+  return (d.live || []).filter(x => (x.state === "running" || x.bg > 0) && x.turn_started)
+    .map(x => ({ title: x.title, sec: (Date.now() - new Date(x.turn_started)) / 1000, bg: x.bg }))
+    .sort((a, b) => b.sec - a.sec);
+}
 function sessionTimePage(w, d, family) {
   w.url = "claude://";
   const st = d.session_time;
   if (!st) return oldData(w, "Session 時間", d);
-  const top = st.top || [];
-  // Running now: the live session that started earliest (its first reply in the last 30 days).
-  const liveTitles = new Set((d.live || []).filter(x => x.state === "running" || x.bg > 0).map(x => x.title));
-  const runningNow = top.filter(r => liveTitles.has(r.title));
+  const top = st.top || [], tu = st.turns || {}, run = runningTurns(d), now0 = run[0];
+  const liveTitles = new Set(run.map(x => x.title));
+  const longestTurn = (tu.longest || [])[0];
   if (family === "small") {
     header(w, d, "Session 時間");
     w.addSpacer(4);
-    const t = top[0];
-    label(w, "跑最久", 10, C.dim, "bold");
-    if (t) {
-      label(w, minText(t.active_min), 22, C.actual, "round");
-      label(w, t.title, 10, C.text);
-    } else label(w, "—", 22, C.dim, "round");
+    if (now0) {
+      label(w, "現在跑最久", 10, C.dim, "bold");
+      label(w, secText(now0.sec), 22, C.good, "round");
+      label(w, now0.title, 10, C.text);
+    } else {
+      label(w, "30 天跑最久", 10, C.dim, "bold");
+      label(w, top[0] ? minText(top[0].active_min) : "—", 22, C.actual, "round");
+      if (top[0]) label(w, top[0].title, 10, C.text);
+    }
     w.addSpacer();
     label(w, "今天工作 " + minText(st.today_active_min), 10, C.good, "bold");
-    label(w, "一般 session " + minText(st.median_active_min), 9, C.dim);
+    if (longestTurn) label(w, "最長一回合 " + secText(longestTurn.sec), 9, C.dim);
     return;
   }
   const cw = contentWidth(), big = family === "large";
   header(w, d, "Session 時間");
   w.addSpacer(6);
-  const ls = st.longest_stretch || {};
   tiles(w, [
-    ["今天工作", minText(st.today_active_min), big ? "回覆間隔不超過 15 分鐘算在工作" : "", C.good],
-    ["最長連續", minText(ls.min), big ? (ls.date ? md(ls.date) + "・" : "") + (ls.title || "") : "", C.actual],
-    ["一般 session", minText(st.median_active_min), big ? "30 天 " + st.count + " 個的中位數" : "", C.cache],
-  ], cw, big ? 18 : 15);
-  w.addSpacer(big ? 12 : 6);
-  if (big) { label(w, "跑最久的 session（近 30 天工作時間）", 12, C.dim, "bold"); w.addSpacer(4); }
-  const max = big ? 5 : 2;
+    ["現在這回合", now0 ? secText(now0.sec) : "沒在跑", big ? (now0 ? now0.title : " ") : "", now0 ? C.good : C.dim],
+    ["最長一回合", longestTurn ? secText(longestTurn.sec) : "—", big ? (longestTurn ? md(longestTurn.at.slice(0, 10)) + "・" + longestTurn.title : " ") : "", C.actual],
+    ["今天工作", minText(st.today_active_min), big ? (tu.today_count || 0) + " 回合" : "", C.cache],
+  ], cw, big ? 17 : 15);
+  if (big) {
+    w.addSpacer(6);
+    const ls = st.longest_stretch || {};
+    tiles(w, [
+      ["一回合中位數", secText(tu.median_sec || 0), "10% 超過 " + secText(tu.p90_sec || 0), C.dim],
+      ["最長連續工作", minText(ls.min), (ls.date ? md(ls.date) + "・" : "") + (ls.title || ""), C.actual],
+      ["一般 session", minText(st.median_active_min), "30 天 " + st.count + " 個", C.cache],
+    ], cw, 15);
+  }
+  w.addSpacer(big ? 10 : 6);
+  if (big) { label(w, "跑最久的 session（近 30 天工作時間）", 11, C.dim, "bold"); w.addSpacer(4); }
+  const max = big ? 3 : 2;
   const longest = Math.max(1, ...top.map(r => r.active_min));
   top.slice(0, max).forEach(r => {
-    const c = card(w, cw, S([5, 8, 5, 8], [7, 10, 7, 10]));
+    const c = card(w, cw, S([5, 8, 5, 8], [6, 10, 6, 10]));
     const row = c.addStack();
     row.centerAlignContent();
     if (liveTitles.has(r.title)) { sym(row, "bolt.fill", S(9, 11), C.good, "⚡"); row.addSpacer(4); }
@@ -1778,16 +1795,15 @@ function sessionTimePage(w, d, family) {
     row.addSpacer();
     label(row, minText(r.active_min), S(10, 12), C.actual, "bold");
     if (big) {
-      c.addSpacer(3);
-      addImg(c, progress(cw - 20, Math.round(r.active_min / longest * 100), C.actual, 5), cw - 20, 5);
+      c.addSpacer(2);
+      addImg(c, progress(cw - 20, Math.round(r.active_min / longest * 100), C.actual, 4), cw - 20, 4);
       c.addSpacer(2);
       label(c, "從開始到最後 " + minText(r.span_min) + "・最長連續 " + minText(r.stretch_min) + "・" + num(r.replies) + " 次回覆", 9, C.dim);
     }
-    w.addSpacer(big ? 6 : 4);
+    w.addSpacer(big ? 5 : 4);
   });
-  if (big && runningNow.length) label(w, "⚡ 表示現在還在跑", 10, C.dim);
   w.addSpacer();
-  if (big) label(w, "近 30 天總工作時間 " + minText(st.total_active_min) + "・" + agentText(d), 10, C.dim);
+  if (big) label(w, "30 天 " + num(tu.count || 0) + " 回合・總工作 " + minText(st.total_active_min) + "・" + agentText(d), 10, C.dim);
   else heartbeatLine(w, d, 9, true);
 }
 

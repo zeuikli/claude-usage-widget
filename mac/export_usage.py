@@ -114,6 +114,7 @@ tool_ids = set()
 sessions = defaultdict(lambda: [0, "", ""])  # replies, project, last day
 sub_replies = [0]                            # replies made by subagents
 sess_times = defaultdict(list)               # main-thread reply times per session (last 30 days), for 時間 page
+prompt_times = defaultdict(list)             # your prompts per session (last 30 days): turns run from one to the next
 thinking = [0]
 today_span = [None, None]                    # first and last reply today (local time)
 today_iso = now.date().isoformat()
@@ -157,6 +158,8 @@ def note_other(d, t):
     elif not results and text.strip() and not text.lstrip().startswith("<") and not d.get("isMeta") \
             and not d.get("isSidechain") and not d.get("isCompactSummary"):
         ins["prompts"] += 1
+        prompt_times[d.get("sessionId") or ""].append(
+            datetime.datetime.fromisoformat(str(t).replace("Z", "+00:00")).timestamp())
 
 
 # Speed per model (last 30 days). A reply's clock starts at the line it answers (its parent: your prompt or a tool
@@ -561,12 +564,40 @@ def session_times():
                      "last": datetime.datetime.fromtimestamp(ts[-1]).astimezone().isoformat(timespec="minutes"),
                      "span_min": round((ts[-1] - ts[0]) / 60), "active_min": round(active / 60),
                      "stretch_min": round(stretch / 60)})
+    # Turns: from your prompt to Claude's last reply before your next prompt (a reply after a long silence,
+    # e.g. a scheduled wake-up, is still the same turn). Only turns with at least one reply count.
+    turns = []
+    for sid, ps in prompt_times.items():
+        rs = sorted(sess_times.get(sid) or [])
+        if not rs:
+            continue
+        ps = sorted(ps)
+        title = titles.get(sid, (None, False))[0] or (sessions.get(sid) or [0, ""])[1] or "（未命名）"
+        for i, p0 in enumerate(ps):
+            p1 = ps[i + 1] if i + 1 < len(ps) else float("inf")
+            end = None
+            for r in rs:
+                if p0 <= r < p1:
+                    end = r
+            if end:
+                turns.append((end - p0, title, p0))
+    turns.sort(key=lambda x: -x[0])
+    durs = sorted(x[0] for x in turns)
+    today_turns = [x for x in turns if x[2] >= today0]
+    turn_stats = {"count": len(turns), "median_sec": round(durs[len(durs) // 2]) if durs else 0,
+                  "p90_sec": round(durs[int(len(durs) * 0.9)]) if durs else 0,
+                  "today_count": len(today_turns),
+                  "today_longest_sec": round(max((x[0] for x in today_turns), default=0)),
+                  "longest": [{"sec": round(x[0]), "title": x[1],
+                               "at": datetime.datetime.fromtimestamp(x[2]).astimezone().isoformat(timespec="minutes")}
+                              for x in turns[:5]]}
     rows.sort(key=lambda r: -r["active_min"])
     act = [r["active_min"] for r in rows if r["replies"] >= 3]
     return {"top": rows[:6], "count": len(rows), "today_active_min": round(today_active / 60),
             "total_active_min": sum(r["active_min"] for r in rows),
             "median_active_min": sorted(act)[len(act) // 2] if act else 0,
-            "longest_stretch": {"min": round(best_stretch[0] / 60), "title": best_stretch[1], "date": best_stretch[2]}}
+            "longest_stretch": {"min": round(best_stretch[0] / 60), "title": best_stretch[1], "date": best_stretch[2]},
+            "turns": turn_stats}
 
 
 def task_alive(cli, tid, task):
@@ -621,7 +652,7 @@ def live_sessions():
                 with open(tp, "rb") as f:
                     f.seek(max(0, os.path.getsize(tp) - 1_500_000))
                     lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
-                last_asst, pending = None, {}
+                last_asst, pending, turn_started = None, {}, None
                 # Background tasks come from an incremental scan of the whole transcript (a long session's launch
                 # line can be far before the tail read below).
                 scan = scan_background(tp)
@@ -654,6 +685,8 @@ def live_sessions():
                                 pending.pop(b.get("tool_use_id"), None)
                     else:
                         ask = ""  # a new user prompt starts a new turn
+                        if not d.get("isMeta"):
+                            turn_started = d.get("timestamp")
                 # A task that died with its Claude process never reports back; its output file under the
                 # temp folder is gone after a restart, so only count tasks whose file is still there.
                 running_bg = [t for t in bg if task_alive(cli, t, info.get(t))]
@@ -689,6 +722,9 @@ def live_sessions():
                 bg_tasks.append(task)
             out.append({"title": display_title(meta.get("title")), "state": state, "ask": ask[:80], "bg": bg_n,
                         "bg_kinds": kinds,
+                        # When the turn now running (or last run) began: your last prompt in the transcript tail.
+                        "turn_started": datetime.datetime.fromisoformat(turn_started.replace("Z", "+00:00")).astimezone()
+                        .isoformat(timespec="minutes") if found and turn_started else None,
                         "bridge": (meta.get("bridgeSessionIds") or [""])[-1] if (rc or (rc is None and meta.get("remoteControlAutoEligible"))) else "",
                         "at": datetime.datetime.fromtimestamp(last / 1000).astimezone().isoformat(timespec="minutes")})
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the export
