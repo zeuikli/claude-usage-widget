@@ -799,7 +799,8 @@ def transcript_sizes(with_text=False):
             tp = max(files, key=os.path.getmtime)
             size = max(os.path.getsize(p) for p in files)
             sid = meta.get("sessionId") or ""
-            last = max(os.path.getmtime(tp), (meta.get("lastActivityAt") or 0) / 1000)
+            # The app's own last-activity time: file times move when something touches every transcript at once.
+            last = (meta.get("lastActivityAt") or 0) / 1000 or os.path.getmtime(tp)
             out.append({"id": sid, "title": display_title(meta.get("title")), "mb": round(size / 1e6, 1),
                         "cwd": os.path.basename(meta.get("cwd") or ""),
                         "at": datetime.datetime.fromtimestamp(last).astimezone().isoformat(timespec="minutes")})

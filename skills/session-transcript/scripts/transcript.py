@@ -10,7 +10,8 @@ or part of its title. "latest" is the most recently active session other than th
   transcript.py replies <session> [N]     last N long Claude replies (default 5)
   transcript.py grep <session> <regex> [N]  conversation text matching regex (last N hits, default 20)
   transcript.py at <session> <time-prefix>  full text of the message(s) at that ISO timestamp prefix
-  transcript.py handoff <session> [out.md]  condensed handoff file: your messages + Claude's longer replies
+  transcript.py handoff <session> [out.md] [--turns N|--all]  condensed handoff file: your last N messages
+                                          (default 30) with Claude's longer replies and compaction summaries
 
 Only main-thread conversation text is read: tool output and subagent sidechains are skipped.
 Messages relayed from other sessions or subagents are labelled [agent], not [you].
@@ -60,7 +61,8 @@ def sessions(include_archived=False):
                     "archived": False, "files": [p], "at": os.path.getmtime(p)})
     for s in out:
         s["size"] = max(os.path.getsize(p) for p in s["files"])  # the transcript export would send
-        s["at"] = max(s["at"], max(os.path.getmtime(p) for p in s["files"]))
+        # The app's own last-activity time: file times move when something touches every transcript at once.
+        s["at"] = s["at"] or max(os.path.getmtime(p) for p in s["files"])
     return sorted(out, key=lambda s: -s["at"])
 
 
@@ -190,13 +192,26 @@ def main():
             if t.startswith(rest[1]):
                 print("-----", "[%s]" % role, t); print(x)
     elif cmd == "handoff":
+        all_turns = "--all" in rest
+        turns = 30
+        if "--turns" in rest:
+            turns = int(rest[rest.index("--turns") + 1])
+            rest = rest[:rest.index("--turns")] + rest[rest.index("--turns") + 2:]
+        rest = [x for x in rest if x != "--all"]
         out = rest[1] if len(rest) > 1 else None
+        msgs = list(messages(s))
+        if not all_turns:
+            yours = [i for i, m in enumerate(msgs) if m[0] == "you"]
+            if len(yours) > turns:
+                msgs = msgs[yours[-turns]:]
         lines = ["# 接手紀錄：%s" % s["title"], "",
                  "- session：`%s`" % s["id"], "- 工作目錄：`%s`" % s["cwd"],
                  "- 原始紀錄：%s（%.1f MB）" % (", ".join("`%s`" % p for p in s["files"]), mb(s["size"])),
                  "- 產生時間：%s" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "",
                  "只含使用者訊息與 Claude 較長的回覆；工具輸出請用 grep／at 回原始紀錄查。", ""]
-        for role, t, x in messages(s):
+        if not all_turns:
+            lines += ["（只含最後 %d 則使用者訊息起的內容；要全部加 --all）" % turns, ""]
+        for role, t, x in msgs:
             if role == "you":
                 lines += ["## %s 使用者" % t[:16].replace("T", " "), "", x.strip(), ""]
             elif role == "claude" and len(x) > 200:

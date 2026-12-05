@@ -16,7 +16,7 @@ python3 $T users <session>         # 使用者打過的每則訊息；[agent] �
 python3 $T replies <session> 5     # 最後 5 則較長的 Claude 回覆（通常就是收尾報告）
 python3 $T grep <session> '<regex>' 10
 python3 $T at <session> 2026-12-05T10:00
-python3 $T handoff <session> <輸出.md>   # 精簡接手檔（使用者訊息＋Claude 長回覆＋壓縮摘要）
+python3 $T handoff <session> <輸出.md>   # 精簡接手檔：最後 30 則使用者訊息起的內容（--turns N、--all）
 ```
 
 `<session>` 可以是 `local_…` id、CLI UUID（或前 8 碼以上）、標題片段，或 `latest`（不含目前這個 session）。
@@ -27,7 +27,7 @@ python3 $T handoff <session> <輸出.md>   # 精簡接手檔（使用者訊息�
 1. `list` 找到目標；確認標題與時間對得上使用者說的那個。
 2. `replies <session> 3` 看收尾報告，`users <session>` 看使用者最後的指示，整理出：目前狀態、已決定的事、待辦。
 3. 細節用 `grep`／`at` 查；工具輸出（log、測試結果）不在輸出裡，去專案自己的證據資料夾找。
-4. 要長期保留時用 `handoff` 寫成檔案，放在使用者指定的位置；預設放 scratchpad，不要擅自寫進 git。
+4. 接手檔也可能很大：不要整份 Read，先看 `replies`／`users`，需要時再讀接手檔的片段。要長期保留時用 `handoff` 寫成檔案，放在使用者指定的位置；預設放 scratchpad，不要擅自寫進 git。
 5. 跟 git／檔案現況對帳後再採信紀錄裡的說法：紀錄是當時的狀態，之後可能變了。
 
 ## 大小提醒

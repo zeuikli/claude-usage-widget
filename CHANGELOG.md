@@ -1,5 +1,10 @@
 # 更新紀錄
 
+## 2026.12.05.14
+
+- 「紀錄」頁與 `session-transcript` skill 的最後活動時間改用 Claude App 自己記的時間：原本取檔案修改時間，紀錄檔被一起碰過時，舊 session 會排到最前面。
+- skill 的 `handoff` 預設只輸出最後 30 則使用者訊息起的內容（`--turns N`、`--all`），避免接手檔大到新 session 讀不下。
+
 ## 2026.12.05.13
 
 - **新頁面「紀錄」**：各 session 的紀錄大小，對照 Claude Desktop 匯出的 200 MB 上限。150 MB 變橘、200 MB 變紅並寫「該開新 session」；
