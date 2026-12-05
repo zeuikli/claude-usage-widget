@@ -1,5 +1,16 @@
 # 更新紀錄
 
+## 2026.12.05.13
+
+- **新頁面「紀錄」**：各 session 的紀錄大小，對照 Claude Desktop 匯出的 200 MB 上限。150 MB 變橘、200 MB 變紅並寫「該開新 session」；
+  兩個門檻各推播一次（設定頁「紀錄接近／超過 200 MB 時通知」，預設開）。大小只用檔案資訊計算，不讀內容。
+- **隨時切換 session 取回紀錄**：點「紀錄」頁的一列，或設定頁「取回 session 紀錄」，在 Scriptable 裡選 session：
+  複製接手提示（給 Mac 上新的 Claude Code session）、複製 session id、打開 Claude。
+- **同步對話文字（選用，預設關）**：打開後 Mac 把各 session 你和 Claude 最後 12 則文字（每則最多 1,200 字，不含工具輸出）寫進 iCloud 的
+  `claude-transcripts.json`，在 session 頁面可讀、點一則複製全文；關掉後 Mac 下次更新就刪除。開關以 iCloud 裡的旗標檔 `claude-usage-sync-text.flag` 傳給 Mac（背景服務打不開手機寫的檔案，只能看它在不在）。
+- **`session-transcript` skill**：repo 新增 `skills/session-transcript/`，`install.sh` 會裝到 `~/.claude/skills/`。
+  在 Claude Code 裡列出 session 與大小、搜尋使用者訊息與回覆、看某時間點全文、產生精簡接手檔；大檔逐行讀，不整份載入。
+
 ## 2026.12.05.12
 
 - **每個小工具都檢查一遍，避免資訊被壓縮**：預覽器新增擠壓稽核（文字被縮到 95% 以下、或內容高度超出外框），13 頁 × 5 種裝置 × 小中大逐一檢查，問題從 49 處降到 11 處；iPhone 只剩 1 處 94%，其餘都在 iPad mini（最矮最窄的尺寸）。

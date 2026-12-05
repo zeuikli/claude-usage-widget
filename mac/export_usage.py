@@ -772,6 +772,73 @@ def live_sessions():
     return sorted(out, key=lambda x: (order[x["state"]], x["at"]), reverse=False)
 
 
+# The phone's 「同步對話文字」 switch. It is a file that exists or not: under launchd, opening a file the phone wrote in
+# iCloud fails ("Resource deadlock avoided"), but checking that it exists works.
+TEXT_FLAG = "claude-usage-sync-text.flag"
+
+
+def transcript_sizes(with_text=False):
+    """Recent Desktop Code sessions with the size of their transcript, for the 紀錄 page: Export refuses a transcript
+    over 200 MB (decimal, the .jsonl alone), and the page warns before that. Sizes come from os.stat only.
+
+    with_text (phone setting 「同步對話文字」, off by default): also the last few messages you and Claude wrote,
+    taken from the transcript's last 1.5 MB, never tool output. Returned separately so claude-usage.json stays small.
+    """
+    out, texts = [], {}
+    for meta_path in glob.glob(os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
+                               + "/*/*/local_*.json"):
+        try:
+            with open(meta_path) as f:
+                meta = json.load(f)
+            if meta.get("isArchived") or now.timestamp() * 1000 - (meta.get("lastActivityAt") or 0) > 14 * 86400e3:
+                continue
+            clis = [c for c in dict.fromkeys([meta.get("cliSessionId"), meta.get("lastAssistantCliSessionId")]) if c]
+            files = [p for c in clis for p in glob.glob(root + "/*/" + c + ".jsonl")]
+            if not files:
+                continue
+            tp = max(files, key=os.path.getmtime)
+            size = max(os.path.getsize(p) for p in files)
+            sid = meta.get("sessionId") or ""
+            last = max(os.path.getmtime(tp), (meta.get("lastActivityAt") or 0) / 1000)
+            out.append({"id": sid, "title": display_title(meta.get("title")), "mb": round(size / 1e6, 1),
+                        "cwd": os.path.basename(meta.get("cwd") or ""),
+                        "at": datetime.datetime.fromtimestamp(last).astimezone().isoformat(timespec="minutes")})
+            if with_text:
+                texts[sid] = tail_messages(tp)
+        except Exception as e:  # noqa: BLE001 - one bad record must not stop the export
+            print("transcript_sizes:", meta_path, e, file=sys.stderr)
+    out.sort(key=lambda x: x["at"], reverse=True)
+    out = out[:20]
+    keep = {x["id"] for x in out}
+    return out, {k: v for k, v in texts.items() if k in keep}
+
+
+def tail_messages(tp, n=12, cap=1200):
+    """The last n messages you and Claude wrote (main thread, text only) from the transcript's last 1.5 MB."""
+    with open(tp, "rb") as f:
+        f.seek(max(0, os.path.getsize(tp) - 1_500_000))
+        lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
+    msgs = []
+    for line in lines:
+        if '"type":"user"' not in line and '"type":"assistant"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("isSidechain"):
+            continue
+        c = (d.get("message") or {}).get("content")
+        txt = c if isinstance(c, str) else "\n".join(
+            b.get("text", "") for b in (c or []) if isinstance(b, dict) and b.get("type") == "text")
+        txt = txt.strip()
+        if not txt or (d.get("type") == "user" and (txt.startswith("<") or "sent a message" in txt[:80])):
+            continue
+        msgs.append({"role": "you" if d.get("type") == "user" else "claude", "at": (d.get("timestamp") or "")[:16],
+                     "text": txt[:cap] + ("…" if len(txt) > cap else "")})
+    return msgs[-n:]
+
+
 # Compact summary for the iPhone widget (Scriptable reads it from iCloud Drive).
 widget_dir = os.path.expanduser(os.environ.get(
     "USAGE_WIDGET_DIR", "~/Library/Mobile Documents/iCloud~dk~simonbs~Scriptable/Documents"))
@@ -797,7 +864,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:
@@ -885,6 +952,18 @@ if os.path.isdir(widget_dir):
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "heartbeat": read_heartbeat()})
+    with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG))
+    summary["transcripts"], transcript_text = transcript_sizes(with_text)
+    summary["transcript_text"] = with_text
+    # Conversation text only when the phone asked for it; otherwise remove an earlier copy.
+    text_path = os.path.join(widget_dir, "claude-transcripts.json")
+    signal.alarm(120)
+    if with_text:
+        with open(text_path, "w") as f:
+            json.dump({"generated": now.isoformat(timespec="seconds"), "sessions": transcript_text}, f, ensure_ascii=False)
+    elif os.path.exists(text_path):
+        os.remove(text_path)
+    signal.alarm(0)
     # Written in place by the LaunchAgent. Under launchd, opening or renaming onto an iCloud Drive file
     # that another process (an interactive shell) created blocks indefinitely, so only the agent writes it;
     # the alarm turns such a hang into a failed run instead of a stuck job.

@@ -28,6 +28,10 @@ PY="$(command -v python3 || true)"
 mkdir -p "$DEST" "$AGENTS"
 cp "$HERE/mac/export_usage.py" "$HERE/mac/heartbeat.py" "$HERE/ios/Claude Token 用量.js" "$DEST/"
 mkdir -p "$DEST/preview" && cp "$HERE/tools/preview/index.html" "$DEST/preview/"
+# Claude Code skill used by the 紀錄 page's handoff prompt (reads another session's transcript without loading it whole).
+mkdir -p "$HOME/.claude/skills/session-transcript/scripts"
+cp "$HERE/skills/session-transcript/SKILL.md" "$HOME/.claude/skills/session-transcript/"
+cp "$HERE/skills/session-transcript/scripts/transcript.py" "$HOME/.claude/skills/session-transcript/scripts/"
 
 # 小工具腳本放進 Scriptable 的 iCloud 資料夾（要先在 iPhone 裝 Scriptable 並開過一次）。
 if [ -d "$SCRIPTABLE" ]; then

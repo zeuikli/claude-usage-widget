@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.12";
+const VERSION = "2026.12.05.13";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -45,6 +45,8 @@ const DEFAULTS = {
   checkUpdates: true,      // 每 12 小時查一次 GitHub 有沒有新版
   refreshButton: true,     // 點標題列就地重畫（iOS 17 以上）
   planUSD: 100,            // 費用頁比較用的訂閱月費（美元）
+  notifySize: true,        // session 紀錄接近／超過 200 MB 時推播（該開新 session）
+  syncTranscript: false,   // 讓 Mac 把各 session 最後幾則對話文字放進 iCloud（「紀錄」頁點進去可讀）
 };
 function readJSON(p) {
   try { return fm.fileExists(p) ? JSON.parse(fm.readString(p)) || {} : {}; } catch (e) { return {}; }
@@ -1546,6 +1548,25 @@ async function sideEffects(d) {
     }
     MEMO.waited = [...seen].slice(-50);
   }
+  // The Mac cannot open files the phone writes in iCloud, only see that they exist: the 「同步對話文字」 switch is
+  // a flag file next to the data.
+  syncTextFlag();
+  // 4. A session's transcript near or past 200 MB (Export refuses it; time to start a new session): once per session
+  //    and level.
+  if (SETTINGS.notifySize) {
+    const seen = new Set(MEMO.sizeWarned || []);
+    for (const x of (d.transcripts || []).filter(x => x.mb >= SIZE_WARN)) {
+      const level = x.mb >= SIZE_LIMIT ? "limit" : "warn", key = x.id + "|" + level;
+      if (seen.has(key)) continue;
+      try {
+        await notify("claude-size-" + key, "「" + x.title + "」紀錄 " + mbText(x.mb),
+          level === "limit" ? "超過 200 MB 匯出上限，請開新 session，用 session-transcript skill 從舊紀錄接手。"
+            : "快到 200 MB，建議找個段落開新 session。", { url: recordURL(x.id) });
+        seen.add(key);
+      } catch (e) { console.log("紀錄大小通知失敗：" + e); }
+    }
+    MEMO.sizeWarned = [...seen].slice(-100);
+  }
   // 8. Reminders and calendar (asks for permission the first time; turn on in the settings page).
   const week = main.find(x => x.label === "每週");
   if (SETTINGS.weeklyReminder && week && limitPct(week) >= SETTINGS.highAt && MEMO.reminderFor !== week.resets) {
@@ -1676,6 +1697,11 @@ async function settingsPage(data) {
           "\n\n通知中心裡還有 " + delivered.length + " 則\n" + delivered.slice(0, 5).map(line).join("\n"));
       } catch (e) { await info("讀取失敗", String(e)); }
     });
+    header("Session 紀錄");
+    action("取回 session 紀錄", "選一個 session：看大小、複製接手提示" + (SETTINGS.syncTranscript ? "、讀最後幾則對話" : ""), () => pickRecord(data));
+    toggle("notifySize", "紀錄接近／超過 200 MB 時通知", "150 MB 提醒一次、200 MB 再提醒一次：該開新 session 了");
+    action((SETTINGS.syncTranscript ? "☑︎  " : "☐  ") + "同步對話文字", "Mac 把各 session 你和 Claude 最後 12 則文字放進 iCloud（不含工具輸出）；關掉後 Mac 會刪除",
+      () => { SETTINGS.syncTranscript = !SETTINGS.syncTranscript; save(); syncTextFlag(); });
     header("外觀");
     toggle("transparent", "透明背景", "顯示桌布（iOS 27.2 以上才有效）");
     toggle("refreshButton", "點標題列重新整理 ↻", "點小工具最上面那一列就地重畫，不必打開 Scriptable（iOS 17 以上）");
@@ -1993,8 +2019,160 @@ function workflowPage(w, d, family) {
   else heartbeatLine(w, d, 9, true);
 }
 
+// ---- 紀錄：各 session 的紀錄大小（匯出上限 200 MB，該開新 session 時提醒），點一列取回那個 session 的紀錄 ----
+const SIZE_WARN = 150, SIZE_LIMIT = 200;  // MB (decimal), the transcript .jsonl alone, as Export counts it
+function sizeColor(mb) { return mb >= SIZE_LIMIT ? C.bad : mb >= SIZE_WARN ? C.warn : C.good; }
+function sizeNote(mb) { return mb >= SIZE_LIMIT ? "超過匯出上限，請開新 session" : mb >= SIZE_WARN ? "快到 200 MB，建議開新 session" : ""; }
+function mbText(mb) { return (mb >= 100 ? Math.round(mb) : mb.toFixed(1)) + " MB"; }
+// Opens this script in the Scriptable app on that session's record (see recordView).
+function recordURL(id) {
+  return "scriptable:///run/" + encodeURIComponent(Script.name() || MAIN_SCRIPT) + "?session=" + encodeURIComponent(id);
+}
+function handoffPrompt(x) {
+  return "請用 session-transcript skill 取回 session「" + x.title + "」（" + x.id + "）的紀錄並接手：" +
+    "先看它的收尾報告和我最後的指示，整理目前狀態、已決定的事和待辦，再跟 git／檔案現況對帳。";
+}
+function recordRow(w, x, width, big) {
+  const r = w.addStack();
+  r.layoutVertically();
+  r.url = recordURL(x.id);
+  const top = r.addStack();
+  top.centerAlignContent();
+  const t = label(top, x.title, big ? 13 : 11, C.text, "bold");
+  t.minimumScaleFactor = 0.9;
+  top.addSpacer();
+  label(top, mbText(x.mb), big ? 12 : 10, sizeColor(x.mb), "bold");
+  r.addSpacer(gap(3));
+  const barH = big ? 6 : 4;
+  addImg(r, progress(width, x.mb / SIZE_LIMIT * 100, sizeColor(x.mb), barH), width, barH);
+  if (big) {
+    r.addSpacer(gap(2));
+    const note = sizeNote(x.mb);
+    label(r, (note ? note + "・" : "") + shortTime(x.at) + (x.cwd ? "・" + x.cwd : ""), 10, note ? sizeColor(x.mb) : C.dim);
+  }
+}
+function recordsPage(w, d, family) {
+  w.url = "claude://";
+  if (!("transcripts" in d)) return oldData(w, "Session 紀錄", d);
+  const list = d.transcripts || [];
+  const over = list.filter(x => x.mb >= SIZE_LIMIT), near = list.filter(x => x.mb >= SIZE_WARN && x.mb < SIZE_LIMIT);
+  const top = list.slice().sort((a, b) => b.mb - a.mb)[0];
+  if (family === "small") {
+    header(w, d, "紀錄");
+    w.addSpacer(gap(6));
+    const x = list[0];  // the most recent session: the one you are most likely in
+    if (!x) { label(w, "沒有最近的 session", 11, C.dim); w.addSpacer(); return; }
+    w.url = recordURL(x.id);
+    label(w, mbText(x.mb), 26, sizeColor(x.mb), "round");
+    const t = label(w, x.title, 10, C.text);
+    t.lineLimit = 2;
+    w.addSpacer(gap(4));
+    addImg(w, progress(smallWidth(), x.mb / SIZE_LIMIT * 100, sizeColor(x.mb), 5), smallWidth(), 5);
+    w.addSpacer();
+    const n = sizeNote(x.mb);
+    label(w, n || (over.length ? over.length + " 個已超過 200 MB" : "上限 200 MB"), 9, n || over.length ? C.bad : C.dim);
+    return;
+  }
+  const cw = contentWidth(), big = family === "large";
+  header(w, d, "Session 紀錄");
+  w.addSpacer(gap(6));
+  tiles(w, [
+    ["最大", top ? mbText(top.mb) : "—", big ? (top ? top.title : "") : "", top ? sizeColor(top.mb) : C.dim],
+    ["≥150 MB", near.length + " 個", big ? "建議開新" : "", near.length ? C.warn : C.dim],
+    ["≥200 MB", over.length + " 個", big ? "無法匯出" : "", over.length ? C.bad : C.dim],
+  ], cw, big ? 20 : 15);
+  w.addSpacer(gap(big ? 10 : 6));
+  // Most recent first, but a session past the warning line always gets a row.
+  const flagged = list.filter(x => x.mb >= SIZE_WARN);
+  const max = big ? (shortLarge() ? 3 : 4) : shortMedium() ? 1 : 2;
+  const rows = flagged.concat(list.filter(x => x.mb < SIZE_WARN)).slice(0, max)
+    .sort((a, b) => list.indexOf(a) - list.indexOf(b));
+  if (!rows.length) label(w, "最近 14 天沒有 session", 12, C.dim);
+  rows.forEach(x => { recordRow(w, x, cw, big); w.addSpacer(gap(big ? 7 : 4)); });
+  w.addSpacer();
+  if (big) label(w, "點一列取回那個 session 的紀錄；上限 200 MB 是匯出功能的限制", 9, C.dim);
+}
+
+// In the app: one session's record. Reached from a row tap (scriptable:///run/…?session=…) or from the settings page.
+async function readTranscriptText() {
+  const p = fm.joinPath(fm.documentsDirectory(), "claude-transcripts.json");
+  try {
+    if (!fm.fileExists(p)) return null;
+    await fm.downloadFileFromiCloud(p);
+    return JSON.parse(fm.readString(p) || "null");
+  } catch (e) { console.log("讀取 claude-transcripts.json 失敗：" + e); return null; }
+}
+async function recordView(data, id) {
+  const x = ((data && data.transcripts) || []).find(s => s.id === id);
+  if (!x) { await info("找不到這個 session", "手機上的資料裡沒有它（可能超過 14 天、已封存，或 Mac 還沒更新）。"); return; }
+  const texts = SETTINGS.syncTranscript ? await readTranscriptText() : null;
+  const msgs = (texts && texts.sessions && texts.sessions[id]) || [];
+  const t = new UITable();
+  t.showSeparators = true;
+  const row = (title, sub, h, fn) => {
+    const r = new UITableRow();
+    r.height = h || (sub ? 60 : 44);
+    const c = r.addText(title, sub);
+    c.titleFont = Font.boldSystemFont(15);
+    if (sub) c.subtitleFont = Font.systemFont(12);
+    if (fn) { r.dismissOnSelect = false; r.onSelect = fn; }
+    t.addRow(r);
+    return r;
+  };
+  const head = text => { const r = new UITableRow(); r.isHeader = true; r.addText(text); t.addRow(r); };
+  head(x.title);
+  row(mbText(x.mb) + (sizeNote(x.mb) ? "　" + sizeNote(x.mb) : ""), "最後活動 " + shortTime(x.at) + (x.cwd ? "・" + x.cwd : "") + "・" + x.id, 66);
+  row("複製接手提示", "貼到 Mac 上新的 Claude Code session，它會用 session-transcript skill 讀原始紀錄接手", 66, async () => {
+    Pasteboard.copy(handoffPrompt(x));
+    await info("已複製", "到 Mac 開一個新的 Claude Code session 貼上即可。");
+  });
+  row("複製 session id", x.id, 60, async () => { Pasteboard.copy(x.id); await info("已複製", x.id); });
+  row("打開 Claude", null, 44, () => Safari.open("claude://"));
+  head(msgs.length ? "最後 " + msgs.length + " 則對話（點一則複製全文）" : "對話文字");
+  if (!msgs.length) {
+    row(SETTINGS.syncTranscript ? "Mac 還沒送來這個 session 的文字" : "沒有同步對話文字",
+      SETTINGS.syncTranscript ? "Mac 每 5 分鐘更新一次，稍後再開" : "在設定頁打開「同步對話文字」後，Mac 下次更新就會送來最後幾則", 66);
+  }
+  msgs.slice().reverse().forEach(m => {
+    const r = new UITableRow();
+    const lines = Math.min(12, Math.ceil(m.text.length / 38) + m.text.split("\n").length);
+    r.height = 34 + lines * 16;
+    const c = r.addText((m.role === "you" ? "你" : "Claude") + "・" + m.at.replace("T", " ").slice(5), m.text);
+    c.titleFont = Font.boldSystemFont(12);
+    c.titleColor = m.role === "you" ? C.actual : C.cache;
+    c.subtitleFont = Font.systemFont(13);
+    r.onSelect = async () => { Pasteboard.copy(m.text); await info("已複製這則", m.text.slice(0, 120)); };
+    r.dismissOnSelect = false;
+    t.addRow(r);
+  });
+  await t.present(false);
+}
+function syncTextFlag() {
+  const p = fm.joinPath(fm.documentsDirectory(), "claude-usage-sync-text.flag");
+  try {
+    if (SETTINGS.syncTranscript && !fm.fileExists(p)) fm.writeString(p, "on");
+    else if (!SETTINGS.syncTranscript && fm.fileExists(p)) fm.remove(p);
+  } catch (e) { console.log("同步對話文字開關失敗：" + e); }
+}
+async function pickRecord(data) {
+  const list = (data && data.transcripts) || [];
+  if (!list.length) { await info("沒有 session", "手機上的資料裡沒有最近的 session。"); return; }
+  const t = new UITable();
+  t.showSeparators = true;
+  list.forEach(x => {
+    const r = new UITableRow();
+    r.height = 56;
+    const c = r.addText(x.title, mbText(x.mb) + (sizeNote(x.mb) ? "・" + sizeNote(x.mb) : "") + "・" + shortTime(x.at));
+    c.subtitleColor = x.mb >= SIZE_WARN ? sizeColor(x.mb) : C.dim;
+    r.dismissOnSelect = false;
+    r.onSelect = () => recordView(data, x.id);
+    t.addRow(r);
+  });
+  await t.present(false);
+}
+
 // ---------- 主程式 ----------
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage]];
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2007,6 +2185,7 @@ function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
   if (p.includes("流程") || p.includes("workflow")) return workflowPage;
   if (p.includes("背景") || p.includes("background")) return backgroundPage;
+  if (p.includes("紀錄") || p.includes("record") || p.includes("transcript")) return recordsPage;
   if (p.includes("時間") || p.includes("session")) return sessionTimePage;
   if (p.includes("費用") || p.includes("cost")) return costPage;
   if (p.includes("速度") || p.includes("speed")) return speedPage;
@@ -2115,8 +2294,10 @@ if (config.runsInWidget) {
   if (config.runsWithSiri) Speech.speak(spokenSummary(data));  // (4) Siri reads it out, no extra Shortcuts action needed
   try { await sideEffects(data); } catch (e) { console.log(e); }
 } else {
-  // Run inside the app: the settings page (previews, notifications, look, reminders, updates).
+  // Run inside the app: a session's record when a 紀錄 row was tapped, otherwise the settings page.
   try { await sideEffects(data); } catch (e) { console.log(e); }
-  await settingsPage(data);
+  const q = (args.queryParameters || {}).session;
+  if (q) await recordView(data, q);
+  else await settingsPage(data);
 }
 Script.complete();

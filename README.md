@@ -32,7 +32,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 
 ## 會看到什麼
 
-小工具有十頁，在「編輯小工具」的 **Script** 清單直接選：「Claude Token 用量」是用量頁，其他頁是「Claude Token 用量・<頁名>」（Mac 會自動放好這 9 份頁面腳本，內容與主腳本相同，只是依名稱決定頁面），不需要填 Parameter。每頁都有小、中、大三種尺寸。以前在 Parameter 填過頁名的小工具照樣有效，不必改。不想要頁面腳本可在 LaunchAgent 加環境變數 `USAGE_WIDGET_PAGE_SCRIPTS=0`。
+小工具有十頁，在「編輯小工具」的 **Script** 清單直接選：「Claude Token 用量」是用量頁，其他頁是「Claude Token 用量・<頁名>」（Mac 會自動放好這些頁面腳本，內容與主腳本相同，只是依名稱決定頁面），不需要填 Parameter。每頁都有小、中、大三種尺寸。以前在 Parameter 填過頁名的小工具照樣有效，不必改。不想要頁面腳本可在 LaunchAgent 加環境變數 `USAGE_WIDGET_PAGE_SCRIPTS=0`。
 
 | Script 名稱 | 頁面 | 內容 |
 | --- | --- | --- |
@@ -48,6 +48,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 | Claude Token 用量・洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
 | Claude Token 用量・背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功） |
 | Claude Token 用量・時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
+| Claude Token 用量・紀錄 | Session 紀錄 | 各 session 的紀錄大小與 200 MB 匯出上限：150 MB 變橘、200 MB 變紅並提醒開新 session；點一列取回那個 session 的紀錄（複製接手提示，可選讀最後幾則對話） |
 | Claude Token 用量・流程 | Workflow | 還在跑的多代理工作流程：完成幾個代理、目前在哪個階段、各階段進度（✓ 完成／● 進行中／○ 還沒開始）、哪些代理在跑、跑了多久；一小時內完成的流程 |
 
 另外還有**鎖定畫面小工具**（圓形、長方形、單行）與 **Siri 語音摘要**，見下方。
@@ -144,6 +145,18 @@ Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著�
 
 Mac 匯出讀每個背景 Workflow 的進度紀錄（`journal.jsonl`）與腳本開頭宣告的階段：哪些代理開始了、完成了、沒有結果，各在哪個階段；
 還沒開始的階段也會列出來。「背景工作」頁的 Workflow 列也會顯示目前階段。
+
+### Session 紀錄
+
+每個最近 14 天、沒封存的 session 一列：紀錄（`.jsonl`）有多大、離 200 MB 還多遠。Claude Desktop 的匯出功能不接受超過 200 MB 的紀錄，
+而且紀錄這麼大時通常也該換新 session 了，所以 150 MB 變橘、200 MB 變紅，並各推播一次（設定頁可關）。
+
+點一列會打開 Scriptable 顯示那個 session：
+- **複製接手提示**：貼到 Mac 上新的 Claude Code session，它會用 `session-transcript` skill 直接讀原始紀錄接手，不必匯出。
+  skill 在 repo 的 `skills/session-transcript/`，`install.sh` 會裝到 `~/.claude/skills/`。
+- **最後幾則對話**：設定頁打開「同步對話文字」後才有（預設關），Mac 把你和 Claude 最後 12 則文字放進 iCloud，不含工具輸出。
+
+設定頁「取回 session 紀錄」可以隨時切換到任何一個 session。
 
 ### 在 iPad 與 Mac 上
 
@@ -316,7 +329,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 ## 資料與隱私
 
 - 只讀本機檔案：`~/.claude/projects/**/*.jsonl`（token 數、時間、工具名稱、專案資料夾名稱，以及停止原因、思考時間、工具是否出錯、權限決定等統計欄位）、
-  Claude Desktop 的 session 紀錄（標題、狀態）與 `remote-control-state.json`。**不讀對話內容。**
+  Claude Desktop 的 session 紀錄（標題、狀態）與 `remote-control-state.json`。**預設不讀對話內容**；只有在設定頁打開「同步對話文字」時，才讀各 session 紀錄最後 1.5 MB，把你和 Claude 最後 12 則文字（不含工具輸出）寫進 iCloud 的 `claude-transcripts.json`，關掉後 Mac 會刪除。
 - 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結。
   若標題或專案名稱敏感，分享截圖前請留意。
 - 額度由 `claude -p /usage --no-session-persistence` 取得；程式本身不讀取任何登入憑證，也不呼叫模型、不花 token。

@@ -72,8 +72,8 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 - **不要從終端機直接執行 `export_usage.py` 寫 iCloud 的 `claude-usage.json`。** 由互動 shell 建立的 iCloud 檔，之後背景服務可能永遠卡在開檔。
   要重跑匯出用上面的 `launchctl kickstart`；要手動測試加 `USAGE_WIDGET_DIR=/tmp/某資料夾` 寫到別處。
 - 不讀取、不印出任何登入憑證或 token；額度只透過 `claude -p /usage --no-session-persistence` 取得。
-- 只動這個工具自己的檔案：`~/.claude/token-usage/`、`~/Library/LaunchAgents/claude-usage-widget.*.plist`、
-  Scriptable 資料夾裡的 `Claude Token 用量.js` 與 `claude-usage.json`。不要改使用者其他的 LaunchAgent 或系統設定。
+- 只動這個工具自己的檔案：`~/.claude/token-usage/`、`~/Library/LaunchAgents/claude-usage-widget.*.plist`、`~/.claude/skills/session-transcript/`、
+  Scriptable 資料夾裡的 `Claude Token 用量*.js`、`claude-usage.json` 與 `claude-transcripts.json`。不要改使用者其他的 LaunchAgent 或系統設定。
 - 不要替使用者在 App Store 下載、登入或購買任何東西；iPhone 上的步驟由使用者自己做。
 
 ## 疑難排解
