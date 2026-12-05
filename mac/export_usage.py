@@ -775,6 +775,8 @@ def live_sessions():
 # The phone's 「同步對話文字」 switch. It is a file that exists or not: under launchd, opening a file the phone wrote in
 # iCloud fails ("Resource deadlock avoided"), but checking that it exists works.
 TEXT_FLAG = "claude-usage-sync-text.flag"
+# The same switch kept on the Mac, so the backup does not depend on the phone: `touch ~/.claude/token-usage/sync-text.on`.
+MAC_TEXT_FLAG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync-text.on")
 
 
 def transcript_sizes(with_text=False):
@@ -802,10 +804,12 @@ def transcript_sizes(with_text=False):
             # The app's own last-activity time: file times move when something touches every transcript at once.
             last = (meta.get("lastActivityAt") or 0) / 1000 or os.path.getmtime(tp)
             out.append({"id": sid, "title": display_title(meta.get("title")), "mb": round(size / 1e6, 1),
-                        "cwd": os.path.basename(meta.get("cwd") or ""),
+                        "cwd": os.path.basename(meta.get("cwd") or ""), "dir": meta.get("cwd") or "", "path": tp,
                         "at": datetime.datetime.fromtimestamp(last).astimezone().isoformat(timespec="minutes")})
             if with_text:
                 texts[sid] = tail_messages(tp)
+                texts[sid]["title"], texts[sid]["dir"], texts[sid]["path"] = display_title(meta.get("title")), \
+                    meta.get("cwd") or "", tp
         except Exception as e:  # noqa: BLE001 - one bad record must not stop the export
             print("transcript_sizes:", meta_path, e, file=sys.stderr)
     out.sort(key=lambda x: x["at"], reverse=True)
@@ -814,12 +818,13 @@ def transcript_sizes(with_text=False):
     return out, {k: v for k, v in texts.items() if k in keep}
 
 
-def tail_messages(tp, n=12, cap=1200):
-    """The last n messages you and Claude wrote (main thread, text only) from the transcript's last 1.5 MB."""
+def tail_messages(tp, n=12, cap=1200, report_cap=4000):
+    """From the transcript's last 1.5 MB (main thread, text only): the last n messages you and Claude wrote, plus a
+    handoff that works without the Mac or the skill: your last 3 instructions and Claude's last long reply."""
     with open(tp, "rb") as f:
         f.seek(max(0, os.path.getsize(tp) - 1_500_000))
         lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
-    msgs = []
+    full = []
     for line in lines:
         if '"type":"user"' not in line and '"type":"assistant"' not in line:
             continue
@@ -833,11 +838,16 @@ def tail_messages(tp, n=12, cap=1200):
         txt = c if isinstance(c, str) else "\n".join(
             b.get("text", "") for b in (c or []) if isinstance(b, dict) and b.get("type") == "text")
         txt = txt.strip()
-        if not txt or (d.get("type") == "user" and (txt.startswith("<") or "sent a message" in txt[:80])):
+        if not txt or (d.get("type") == "user" and (txt.startswith("<") or "sent a message" in txt[:80]
+                                                     or txt.startswith("This session is being continued"))):
             continue
-        msgs.append({"role": "you" if d.get("type") == "user" else "claude", "at": (d.get("timestamp") or "")[:16],
-                     "text": txt[:cap] + ("…" if len(txt) > cap else "")})
-    return msgs[-n:]
+        full.append({"role": "you" if d.get("type") == "user" else "claude", "at": (d.get("timestamp") or "")[:16],
+                     "text": txt})
+    yours = [m for m in full if m["role"] == "you"][-3:]
+    reports = [m for m in full if m["role"] == "claude" and len(m["text"]) > 200]
+    report = dict(reports[-1], text=reports[-1]["text"][:report_cap]) if reports else None
+    short = [dict(m, text=m["text"][:cap] + ("…" if len(m["text"]) > cap else "")) for m in full[-n:]]
+    return {"messages": short, "handoff": {"you": [dict(m, text=m["text"][:2000]) for m in yours], "report": report}}
 
 
 # Compact summary for the iPhone widget (Scriptable reads it from iCloud Drive).
@@ -953,7 +963,7 @@ if os.path.isdir(widget_dir):
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "heartbeat": read_heartbeat()})
-    with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG))
+    with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     summary["transcripts"], transcript_text = transcript_sizes(with_text)
     summary["transcript_text"] = with_text
     # Conversation text only when the phone asked for it; otherwise remove an earlier copy.

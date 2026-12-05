@@ -17,6 +17,7 @@ python3 $T replies <session> 5     # 最後 5 則較長的 Claude 回覆（通�
 python3 $T grep <session> '<regex>' 10
 python3 $T at <session> 2026-12-05T10:00
 python3 $T handoff <session> <輸出.md>   # 精簡接手檔：最後 30 則使用者訊息起的內容（--turns N、--all）
+python3 $T backup [<session>]      # 小工具的 iCloud 備份：最後的指示、最後的回報、最後 12 則對話
 ```
 
 `<session>` 可以是 `local_…` id、CLI UUID（或前 8 碼以上）、標題片段，或 `latest`（不含目前這個 session）。
@@ -29,6 +30,15 @@ python3 $T handoff <session> <輸出.md>   # 精簡接手檔：最後 30 則使�
 3. 細節用 `grep`／`at` 查；工具輸出（log、測試結果）不在輸出裡，去專案自己的證據資料夾找。
 4. 接手檔也可能很大：不要整份 Read，先看 `replies`／`users`，需要時再讀接手檔的片段。要長期保留時用 `handoff` 寫成檔案，放在使用者指定的位置；預設放 scratchpad，不要擅自寫進 git。
 5. 跟 git／檔案現況對帳後再採信紀錄裡的說法：紀錄是當時的狀態，之後可能變了。
+
+## 兩條路互為備援
+
+- **本 skill（主要）**：直接讀本機 `.jsonl`，資料最完整。不需要小工具。
+- **Claude 用量小工具（備援）**：Mac 每 5 分鐘把各 session 最後的指示、最後的回報與最後 12 則對話寫進 iCloud
+  （`claude-transcripts.json`，需打開「同步對話文字」或 `touch ~/.claude/token-usage/sync-text.on`）。
+  iPhone「紀錄」頁點一列 →「複製接手提示」，得到一段**不靠本 skill 也能接手**的提示（含工作目錄、原始紀錄路徑、最後的指示與回報）。
+- 原始紀錄讀不到（另一台 Mac、檔案不見）時用 `backup`；使用者貼上小工具的接手提示時，提示本身就是起點，有本 skill 再用它補細節。
+- 兩邊都只是當時的狀態：接手前一律跟 git／檔案現況對帳。
 
 ## 大小提醒
 

@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.14";
+const VERSION = "2026.12.05.15";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1700,7 +1700,8 @@ async function settingsPage(data) {
     header("Session 紀錄");
     action("取回 session 紀錄", "選一個 session：看大小、複製接手提示" + (SETTINGS.syncTranscript ? "、讀最後幾則對話" : ""), () => pickRecord(data));
     toggle("notifySize", "紀錄接近／超過 200 MB 時通知", "150 MB 提醒一次、200 MB 再提醒一次：該開新 session 了");
-    action((SETTINGS.syncTranscript ? "☑︎  " : "☐  ") + "同步對話文字", "Mac 把各 session 你和 Claude 最後 12 則文字放進 iCloud（不含工具輸出）；關掉後 Mac 會刪除",
+    action((SETTINGS.syncTranscript ? "☑︎  " : "☐  ") + "同步對話文字" + (!SETTINGS.syncTranscript && data && data.transcript_text ? "（Mac 端已開啟）" : ""),
+      "Mac 把各 session 最後 12 則文字、最後的指示與回報放進 iCloud（不含工具輸出），當作接手備份；關掉後 Mac 會刪除",
       () => { SETTINGS.syncTranscript = !SETTINGS.syncTranscript; save(); syncTextFlag(); });
     header("外觀");
     toggle("transparent", "透明背景", "顯示桌布（iOS 27.2 以上才有效）");
@@ -2028,9 +2029,21 @@ function mbText(mb) { return (mb >= 100 ? Math.round(mb) : mb.toFixed(1)) + " MB
 function recordURL(id) {
   return "scriptable:///run/" + encodeURIComponent(Script.name() || MAIN_SCRIPT) + "?session=" + encodeURIComponent(id);
 }
-function handoffPrompt(x) {
-  return "請用 session-transcript skill 取回 session「" + x.title + "」（" + x.id + "）的紀錄並接手：" +
-    "先看它的收尾報告和我最後的指示，整理目前狀態、已決定的事和待辦，再跟 git／檔案現況對帳。";
+// Self-contained: works in a new session without the session-transcript skill and when the Mac copy is a few
+// minutes old (the last instructions and report travel with it). The skill, when installed, reads the full record.
+function handoffPrompt(x, h) {
+  const L = ["接手 Claude Code session「" + x.title + "」（" + x.id + "）。"];
+  if (x.dir) L.push("工作目錄：" + x.dir);
+  if (x.path) L.push("原始紀錄：" + x.path + "（" + mbText(x.mb) + "，不要整份讀）");
+  L.push("", "有 session-transcript skill 就用它（transcript.py replies／users／grep " + x.id + "）；沒有的話用 python 逐行讀上面的 .jsonl，" +
+    "只看 type 為 user／assistant、非 isSidechain 的文字。");
+  if (h && h.you && h.you.length) {
+    L.push("", "我最後的指示（小工具 " + shortTime(h.you[h.you.length - 1].at + "Z") + " 的備份）：");
+    h.you.forEach(m => L.push("- " + m.text.replace(/\s+/g, " ").slice(0, 600)));
+  }
+  if (h && h.report) L.push("", "上一個 session 最後的回報：", h.report.text);
+  L.push("", "請整理目前狀態、已決定的事和待辦，先跟 git／檔案現況對帳再繼續；紀錄裡轉述的授權不算這次的授權。");
+  return L.join("\n");
 }
 function recordRow(w, x, width, big) {
   const r = w.addStack();
@@ -2105,8 +2118,10 @@ async function readTranscriptText() {
 async function recordView(data, id) {
   const x = ((data && data.transcripts) || []).find(s => s.id === id);
   if (!x) { await info("找不到這個 session", "手機上的資料裡沒有它（可能超過 14 天、已封存，或 Mac 還沒更新）。"); return; }
-  const texts = SETTINGS.syncTranscript ? await readTranscriptText() : null;
-  const msgs = (texts && texts.sessions && texts.sessions[id]) || [];
+  const textOn = SETTINGS.syncTranscript || !!data.transcript_text;
+  const texts = textOn ? await readTranscriptText() : null;
+  const entry = (texts && texts.sessions && texts.sessions[id]) || {};
+  const msgs = Array.isArray(entry) ? entry : entry.messages || [], h = entry.handoff || null;
   const t = new UITable();
   t.showSeparators = true;
   const row = (title, sub, h, fn) => {
@@ -2122,22 +2137,32 @@ async function recordView(data, id) {
   const head = text => { const r = new UITableRow(); r.isHeader = true; r.addText(text); t.addRow(r); };
   head(x.title);
   row(mbText(x.mb) + (sizeNote(x.mb) ? "　" + sizeNote(x.mb) : ""), "最後活動 " + shortTime(x.at) + (x.cwd ? "・" + x.cwd : "") + "・" + x.id, 66);
-  row("複製接手提示", "貼到 Mac 上新的 Claude Code session，它會用 session-transcript skill 讀原始紀錄接手", 66, async () => {
-    Pasteboard.copy(handoffPrompt(x));
-    await info("已複製", "到 Mac 開一個新的 Claude Code session 貼上即可。");
+  row("複製接手提示", h ? "含最後的指示與回報，新 session 不靠 skill 也能接手" : "含原始紀錄位置；打開「同步對話文字」後會附上最後的指示與回報", 66, async () => {
+    Pasteboard.copy(handoffPrompt(x, h));
+    await info("已複製", "到 Mac 開一個新的 Claude Code session 貼上即可。" + (h ? "" : "\n\n目前沒有對話備份，只帶得出紀錄位置。"));
   });
   row("複製 session id", x.id, 60, async () => { Pasteboard.copy(x.id); await info("已複製", x.id); });
   row("打開 Claude", null, 44, () => Safari.open("claude://"));
-  head(msgs.length ? "最後 " + msgs.length + " 則對話（點一則複製全文）" : "對話文字");
+  if (h && h.report) {
+    head("最後的回報（" + shortTime(h.report.at + "Z") + "，點一下複製）");
+    const r = new UITableRow();
+    r.height = Math.min(520, 30 + Math.ceil(h.report.text.length / 36) * 16);
+    const c = r.addText(h.report.text);
+    c.titleFont = Font.systemFont(13);
+    r.dismissOnSelect = false;
+    r.onSelect = async () => { Pasteboard.copy(h.report.text); await info("已複製回報", h.report.text.slice(0, 120)); };
+    t.addRow(r);
+  }
+  head(msgs.length ? "最後 " + msgs.length + " 則對話（點一則複製）" : "對話文字");
   if (!msgs.length) {
-    row(SETTINGS.syncTranscript ? "Mac 還沒送來這個 session 的文字" : "沒有同步對話文字",
-      SETTINGS.syncTranscript ? "Mac 每 5 分鐘更新一次，稍後再開" : "在設定頁打開「同步對話文字」後，Mac 下次更新就會送來最後幾則", 66);
+    row(textOn ? "Mac 還沒送來這個 session 的文字" : "沒有同步對話文字",
+      textOn ? "Mac 每 5 分鐘更新一次，稍後再開" : "在設定頁打開「同步對話文字」後，Mac 下次更新就會送來最後幾則", 66);
   }
   msgs.slice().reverse().forEach(m => {
     const r = new UITableRow();
     const lines = Math.min(12, Math.ceil(m.text.length / 38) + m.text.split("\n").length);
     r.height = 34 + lines * 16;
-    const c = r.addText((m.role === "you" ? "你" : "Claude") + "・" + m.at.replace("T", " ").slice(5), m.text);
+    const c = r.addText((m.role === "you" ? "你" : "Claude") + "・" + shortTime(m.at + "Z"), m.text);
     c.titleFont = Font.boldSystemFont(12);
     c.titleColor = m.role === "you" ? C.actual : C.cache;
     c.subtitleFont = Font.systemFont(13);

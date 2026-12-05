@@ -13,6 +13,10 @@ or part of its title. "latest" is the most recently active session other than th
   transcript.py handoff <session> [out.md] [--turns N|--all]  condensed handoff file: your last N messages
                                           (default 30) with Claude's longer replies and compaction summaries
 
+  transcript.py backup [session]          the Claude usage widget's iCloud copy (claude-transcripts.json): your last
+                                          instructions, Claude's last report and last 12 messages. Use it when the
+                                          .jsonl cannot be read (another Mac, deleted, or this one is offline)
+
 Only main-thread conversation text is read: tool output and subagent sidechains are skipped.
 Messages relayed from other sessions or subagents are labelled [agent], not [you].
 """
@@ -20,6 +24,7 @@ import datetime, glob, json, os, re, sys
 
 APP = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
 PROJECTS = os.path.expanduser("~/.claude/projects")
+BACKUP = os.path.expanduser("~/Library/Mobile Documents/iCloud~dk~simonbs~Scriptable/Documents/claude-transcripts.json")
 WARN_MB, LIMIT_MB = 150, 200  # export refuses a transcript over 200 MB (decimal, the .jsonl alone)
 RELAYED = ("Another Claude session sent a message", "<agent-message", "<task-notification",
            "<side-sessions-event", "<ci-monitor-event", "<webhook-payload")
@@ -151,6 +156,37 @@ def header(s):
     print("# %s\n%s · %.1f MB · %s\n%s\n" % (s["title"], s["id"], mb(s["size"]), when(s["at"]), "\n".join(s["files"])))
 
 
+def cmd_backup(args):
+    if not os.path.exists(BACKUP):
+        sys.exit("沒有小工具的備份（%s）：iPhone 小工具設定頁打開「同步對話文字」，或在 Mac 執行 "
+                 "touch ~/.claude/token-usage/sync-text.on，5 分鐘內會產生" % BACKUP)
+    with open(BACKUP) as f:
+        b = json.load(f)
+    ss = b.get("sessions") or {}
+    print("小工具備份 %s 產生（Mac 每 5 分鐘更新）\n" % (b.get("generated") or "?"))
+    if not args:
+        for sid, e in ss.items():
+            h = (e or {}).get("handoff") or {}
+            last = (h.get("report") or {}).get("at") or ""
+            print("%-44s %s  %s" % (sid, last.replace("T", " "), (e or {}).get("title", "")[:50]))
+        return
+    k = args[0].lower()
+    hits = [(sid, e) for sid, e in ss.items() if k in sid.lower() or k in (e.get("title") or "").lower()]
+    if not hits:
+        sys.exit("備份裡沒有符合「%s」的 session" % args[0])
+    sid, e = hits[0]
+    h = e.get("handoff") or {}
+    print("# %s\n%s\n工作目錄：%s\n原始紀錄：%s\n" % (e.get("title", ""), sid, e.get("dir", ""), e.get("path", "")))
+    print("## 最後的指示（UTC）")
+    for m in h.get("you") or []:
+        print("-", m["at"], m["text"])
+    if h.get("report"):
+        print("\n## 最後的回報（%s UTC）\n%s" % (h["report"]["at"], h["report"]["text"]))
+    print("\n## 最後 %d 則對話" % len(e.get("messages") or []))
+    for m in e.get("messages") or []:
+        print("-----", "[%s]" % m["role"], m["at"]); print(m["text"])
+
+
 def main():
     a = sys.argv[1:]
     include_self = "--include-self" in a
@@ -161,6 +197,8 @@ def main():
     cmd, rest = a[0], a[1:]
     if cmd == "list":
         return cmd_list(rest)
+    if cmd == "backup":
+        return cmd_backup(rest)
     if not rest:
         sys.exit("要指定 session（id、標題片段或 latest）")
     s = resolve(rest[0], include_self)

@@ -1,5 +1,14 @@
 # 更新紀錄
 
+## 2026.12.05.15
+
+- **小工具與 `session-transcript` skill 互為備援**（session 斷線接不回去時，哪一邊都能接手）：
+  - 「複製接手提示」改成自足的一段話：工作目錄、原始紀錄路徑、讀法，以及你最後 3 則指示與 Claude 最後的回報（Mac 每 5 分鐘備份到 iCloud）。新 session 沒裝 skill 也能接手。
+  - session 頁面新增「最後的回報」，點一下複製。
+  - skill 新增 `backup` 指令，讀小工具的 iCloud 備份：原始紀錄讀不到（另一台 Mac、檔案不見）時用。
+  - 「同步對話文字」也可以在 Mac 開：`touch ~/.claude/token-usage/sync-text.on`，不靠手機；手機設定頁會顯示「Mac 端已開啟」。
+- 對話時間改用手機的當地時間顯示（原本是 UTC）。
+
 ## 2026.12.05.14
 
 - 「紀錄」頁與 `session-transcript` skill 的最後活動時間改用 Claude App 自己記的時間：原本取檔案修改時間，紀錄檔被一起碰過時，舊 session 會排到最前面。
