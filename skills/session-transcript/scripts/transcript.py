@@ -13,6 +13,10 @@ or part of its title. "latest" is the most recently active session other than th
   transcript.py handoff <session> [out.md] [--turns N|--all]  condensed handoff file: your last N messages
                                           (default 30) with Claude's longer replies and compaction summaries
 
+  transcript.py codex-list [N]            Codex sessions (~/.codex/sessions rollout files): id, size, last write; no export limit
+  transcript.py codex-read <id|latest> [N] the last N (default 12) messages you and Codex wrote; .jsonl and .jsonl.zst
+                                          (needs Python 3.14 for .zst); no tool output, no system text
+
   transcript.py backup [session]          the Claude usage widget's iCloud copy (claude-transcripts.json): your last
                                           instructions, Claude's last report and last 12 messages. Use it when the
                                           .jsonl cannot be read (another Mac, deleted, or this one is offline)
@@ -187,6 +191,60 @@ def cmd_backup(args):
         print("-----", "[%s]" % m["role"], m["at"]); print(m["text"])
 
 
+CODEX = os.path.expanduser("~/.codex/sessions")
+
+
+def codex_files():
+    fs = glob.glob(os.path.join(CODEX, "**", "rollout-*.jsonl*"), recursive=True)
+    return sorted(fs, key=os.path.getmtime, reverse=True)
+
+
+def codex_id(p):
+    m = re.search(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl", os.path.basename(p))
+    return m.group(1) if m else os.path.basename(p)
+
+
+def cmd_codex_list(rest):
+    n = int(rest[0]) if rest else 15
+    for p in codex_files()[:n]:
+        print("%s  %7.1f MB  %s" % (datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime("%Y-%m-%d %H:%M"),
+                                   mb(os.path.getsize(p)), codex_id(p)), "(.zst 為壓縮後大小)" if p.endswith(".zst") else "")
+
+
+def cmd_codex_read(rest):
+    if not rest:
+        sys.exit("要指定 Codex session id（前 8 碼即可）或 latest")
+    fs = codex_files()
+    hit = fs[:1] if rest[0] == "latest" else [p for p in fs if rest[0] in codex_id(p)]
+    if not hit:
+        sys.exit("找不到 Codex session：" + rest[0])
+    p, n = hit[0], int(rest[1]) if len(rest) > 1 else 12
+    if p.endswith(".zst"):
+        try:
+            from compression import zstd
+        except ImportError:
+            sys.exit("讀 .zst 需要 Python 3.14（compression.zstd）：試 /opt/homebrew/bin/python3")
+        f = zstd.open(p, "rt", encoding="utf-8", errors="ignore")
+    else:
+        f = open(p, encoding="utf-8", errors="ignore")
+    msgs = []
+    with f:
+        for line in f:
+            if '"type":"message"' not in line[:300] or not ('"role":"user"' in line[:400] or '"role":"assistant"' in line[:400]):
+                continue
+            try:
+                d = json.loads(line)
+                pl = d["payload"]
+                t = "\n".join(b.get("text", "") for b in pl.get("content") or [] if isinstance(b, dict)).strip()
+            except (ValueError, KeyError, TypeError):
+                continue
+            if t and not (pl.get("role") == "user" and (t.startswith("<") or t.startswith("# AGENTS.md"))):
+                msgs.append((d.get("timestamp", "")[:16], "you" if pl.get("role") == "user" else "codex", t))
+    print("Codex session %s（%.1f MB）%s" % (codex_id(p), mb(os.path.getsize(p)), p))
+    for t, role, x in msgs[-n:]:
+        print("-----", "[%s]" % role, t); print(x[:3000])
+
+
 def main():
     a = sys.argv[1:]
     include_self = "--include-self" in a
@@ -199,6 +257,10 @@ def main():
         return cmd_list(rest)
     if cmd == "backup":
         return cmd_backup(rest)
+    if cmd == "codex-list":
+        return cmd_codex_list(rest)
+    if cmd == "codex-read":
+        return cmd_codex_read(rest)
     if not rest:
         sys.exit("要指定 session（id、標題片段或 latest）")
     s = resolve(rest[0], include_self)

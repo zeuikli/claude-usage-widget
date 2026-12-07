@@ -17,6 +17,8 @@ python3 $T replies <session> 5     # 最後 5 則較長的 Claude 回覆（通�
 python3 $T grep <session> '<regex>' 10
 python3 $T at <session> 2026-12-05T10:00
 python3 $T handoff <session> <輸出.md>   # 精簡接手檔：最後 30 則使用者訊息起的內容（--turns N、--all）
+python3 $T codex-list [N]            # Codex session（~/.codex/sessions）：大小、最後寫入、id（沒有匯出大小上限）
+python3 $T codex-read <id|latest> [N] # Codex session 最後 N 則你與 Codex 的對話（.zst 要 Python 3.14：/opt/homebrew/bin/python3）
 python3 $T backup [<session>]      # 小工具的 iCloud 備份：最後的指示、最後的回報、最後 12 則對話
 ```
 

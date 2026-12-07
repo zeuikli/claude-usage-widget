@@ -1672,5 +1672,376 @@
    "at": "2026-11-26T18:40+08:00"
   }
  ],
- "transcript_text": false
+ "transcript_text": false,
+ "codex": {
+  "generated": "2026-11-27T01:19:15+08:00",
+  "speed_method": "synthetic sample",
+  "price_source": "official",
+  "prices": {
+   "source": "official"
+  },
+  "unpriced_models": [
+   "gpt-example-unlisted"
+  ],
+  "tokens": {
+   "today": {
+    "input": 4325000,
+    "cached": 3756000,
+    "output": 31700,
+    "reasoning": 8150,
+    "total": 4356700,
+    "actual": 600700,
+    "responses": 69
+   },
+   "last7": {
+    "input": 16800000,
+    "cached": 14900000,
+    "output": 150000,
+    "reasoning": 37000,
+    "total": 16950000,
+    "actual": 2050000,
+    "responses": 290
+   },
+   "last30": {
+    "input": 265300000,
+    "cached": 259000000,
+    "output": 812000,
+    "reasoning": 258000,
+    "total": 266112000,
+    "actual": 7112000,
+    "responses": 2033
+   }
+  },
+  "cost_usd": {
+   "today": 1.05,
+   "last7": 3.66,
+   "last30": 27.43
+  },
+  "daily_cost": [],
+  "models": [
+   {
+    "model": "gpt-6.1-terra",
+    "today": {
+     "input": 2400000,
+     "cached": 2100000,
+     "output": 21000,
+     "reasoning": 4000,
+     "total": 2421000,
+     "actual": 321000,
+     "responses": 41
+    },
+    "last7": {
+     "input": 9800000,
+     "cached": 8700000,
+     "output": 98000,
+     "reasoning": 21000,
+     "total": 9898000,
+     "actual": 1198000,
+     "responses": 160
+    },
+    "last30": {
+     "input": 177000000,
+     "cached": 175000000,
+     "output": 380000,
+     "reasoning": 86000,
+     "total": 177380000,
+     "actual": 2380000,
+     "responses": 1187
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.31,
+     "last7": 1.2,
+     "last30": 16.53
+    },
+    "speed": {
+     "p50": 32.1,
+     "n": 915
+    }
+   },
+   {
+    "model": "gpt-6.1-sol",
+    "today": {
+     "input": 1870000,
+     "cached": 1630000,
+     "output": 9300,
+     "reasoning": 3500,
+     "total": 1879300,
+     "actual": 249300,
+     "responses": 26
+    },
+    "last7": {
+     "input": 6100000,
+     "cached": 5500000,
+     "output": 40000,
+     "reasoning": 12000,
+     "total": 6140000,
+     "actual": 640000,
+     "responses": 90
+    },
+    "last30": {
+     "input": 44000000,
+     "cached": 42500000,
+     "output": 288000,
+     "reasoning": 88000,
+     "total": 44288000,
+     "actual": 1788000,
+     "responses": 485
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.74,
+     "last7": 2.4,
+     "last30": 10.14
+    },
+    "speed": {
+     "p50": 33.2,
+     "n": 425
+    }
+   },
+   {
+    "model": "gpt-6-luna",
+    "today": {
+     "input": 55000,
+     "cached": 26000,
+     "output": 1400,
+     "reasoning": 650,
+     "total": 56400,
+     "actual": 30400,
+     "responses": 2
+    },
+    "last7": {
+     "input": 900000,
+     "cached": 700000,
+     "output": 12000,
+     "reasoning": 4000,
+     "total": 912000,
+     "actual": 212000,
+     "responses": 40
+    },
+    "last30": {
+     "input": 44000000,
+     "cached": 41300000,
+     "output": 142000,
+     "reasoning": 84000,
+     "total": 44142000,
+     "actual": 2842000,
+     "responses": 356
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.004,
+     "last7": 0.06,
+     "last30": 0.76
+    },
+    "speed": {
+     "p50": 32.4,
+     "n": 268
+    }
+   },
+   {
+    "model": "gpt-example-unlisted",
+    "today": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last7": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last30": {
+     "input": 300000,
+     "cached": 0,
+     "output": 2000,
+     "reasoning": 0,
+     "total": 302000,
+     "actual": 302000,
+     "responses": 5
+    },
+    "priced": false,
+    "cost": {
+     "today": null,
+     "last7": null,
+     "last30": null
+    },
+    "speed": null
+   }
+  ],
+  "limits": {
+   "as_of": "2026-11-27T01:19:15+08:00",
+   "five_hour": {
+    "percent": 9.0,
+    "window_minutes": 300,
+    "resets": "2026-12-08T04:00:00+08:00",
+    "expired": false
+   },
+   "weekly": {
+    "percent": 1.0,
+    "window_minutes": 10080,
+    "resets": "2026-12-13T09:00:00+08:00",
+    "expired": false
+   }
+  },
+  "daily_actual": [
+   [
+    "2026-10-28",
+    150000
+   ],
+   [
+    "2026-10-29",
+    2500000
+   ],
+   [
+    "2026-10-30",
+    2500000
+   ],
+   [
+    "2026-10-31",
+    150000
+   ],
+   [
+    "2026-11-01",
+    420000
+   ],
+   [
+    "2026-11-02",
+    2500000
+   ],
+   [
+    "2026-11-03",
+    900000
+   ],
+   [
+    "2026-11-04",
+    2500000
+   ],
+   [
+    "2026-11-05",
+    0
+   ],
+   [
+    "2026-11-06",
+    2500000
+   ],
+   [
+    "2026-11-07",
+    0
+   ],
+   [
+    "2026-11-08",
+    900000
+   ],
+   [
+    "2026-11-09",
+    420000
+   ],
+   [
+    "2026-11-10",
+    2500000
+   ],
+   [
+    "2026-11-11",
+    150000
+   ],
+   [
+    "2026-11-12",
+    150000
+   ],
+   [
+    "2026-11-13",
+    900000
+   ],
+   [
+    "2026-11-14",
+    2500000
+   ],
+   [
+    "2026-11-15",
+    2500000
+   ],
+   [
+    "2026-11-16",
+    900000
+   ],
+   [
+    "2026-11-17",
+    900000
+   ],
+   [
+    "2026-11-18",
+    150000
+   ],
+   [
+    "2026-11-19",
+    150000
+   ],
+   [
+    "2026-11-20",
+    150000
+   ],
+   [
+    "2026-11-21",
+    2500000
+   ],
+   [
+    "2026-11-22",
+    900000
+   ],
+   [
+    "2026-11-23",
+    0
+   ],
+   [
+    "2026-11-24",
+    0
+   ],
+   [
+    "2026-11-25",
+    150000
+   ],
+   [
+    "2026-11-26",
+    2500000
+   ]
+  ],
+  "sessions": [
+   {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "mb": 3.2,
+    "path": "/example/.codex/sessions/rollout-sample-0.jsonl.zst",
+    "at": "2026-11-27T01:10",
+    "model": "gpt-6.1-terra",
+    "actual": 2400000,
+    "responses": 41
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "mb": 1.1,
+    "path": "/example/.codex/sessions/rollout-sample-1.jsonl.zst",
+    "at": "2026-11-27T01:09",
+    "model": "gpt-6.1-sol",
+    "actual": 310000,
+    "responses": 12
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "mb": 0.4,
+    "path": "/example/.codex/sessions/rollout-sample-2.jsonl.zst",
+    "at": "2026-11-27T01:08",
+    "model": "gpt-6-luna",
+    "actual": 55000,
+    "responses": 3
+   }
+  ]
+ }
 }

@@ -45,6 +45,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 | Claude Token 用量・日曆 | 使用日曆 | 半年熱力圖（像 GitHub 的貢獻圖）、目前與最長連續天數、最忙的一週 |
 | Claude Token 用量・速度 | 各模型 tok/s | 生成速度、等第一個字的時間、思考與工具輸入速度（近 30 天中位數） |
 | Claude Token 用量・費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
+| Claude Token 用量・Codex | Codex | 5 小時與每週額度（含重置時間）、今日 tokens、各模型速度與 API 估價；所有頁面與鎖定畫面底部也有一小塊 Codex（沒有 Codex 資料時不顯示）。細節與限制見 [docs/codex-support.md](docs/codex-support.md) |
 | Claude Token 用量・洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
 | Claude Token 用量・背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功） |
 | Claude Token 用量・時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
@@ -336,6 +337,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
   Claude Desktop 的 session 紀錄（標題、狀態）與 `remote-control-state.json`。**預設不讀對話內容**；只有在打開「同步對話文字」時（手機設定頁，或 Mac 上有 `~/.claude/token-usage/sync-text.on`），才讀各 session 紀錄最後 1.5 MB，把你和 Claude 最後 12 則文字、你最後 3 則指示與 Claude 最後一則長回覆（不含工具輸出），連同工作目錄與紀錄路徑寫進 iCloud 的 `claude-transcripts.json`；兩個開關都關掉後 Mac 會刪除。
 - 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結。
   若標題或專案名稱敏感，分享截圖前請留意。
+- Codex：另讀 `~/.codex/sessions/**/rollout-*.jsonl(.zst)`，只取 token 計數、時間、模型名稱與額度百分比；不輸出 cwd、專案名稱、session 標題或 prompt。每天向 `developers.openai.com` 讀一次公開牌價頁。「同步對話文字」開啟時才讀最新 8 個 Codex session 的訊息文字（不含工具輸出與系統文字），寫進同一個 `claude-transcripts.json`；預設關閉。
 - 額度由 `claude -p /usage --no-session-persistence` 取得；程式本身不讀取任何登入憑證，也不呼叫模型、不花 token。
 - 「快取省下」與金額依公開 API 定價估算，不是你的實際帳單。Claude Desktop 一般聊天不在本機紀錄裡，不會被計入。
 - Claude Desktop 的 session 檔是 App 內部格式，App 改版後「狀態」「寵物」頁可能失效；其他頁不受影響。

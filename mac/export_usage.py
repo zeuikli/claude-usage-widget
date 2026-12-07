@@ -875,7 +875,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:
@@ -964,8 +964,27 @@ if os.path.isdir(widget_dir):
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "heartbeat": read_heartbeat()})
     with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
+    # Codex (OpenAI) usage from ~/.codex/sessions: counts only. A failure here must not stop the Claude export.
+    cx = None
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import codex_usage
+        cx = codex_usage.collect(now, fetch_prices=os.environ.get("USAGE_WIDGET_PRICE_FETCH", "1") != "0")
+        if cx:
+            summary["codex"] = cx
+    except Exception as e:
+        print("codex export failed:", repr(e)[:200], file=sys.stderr)
     summary["transcripts"], transcript_text = transcript_sizes(with_text)
     summary["transcript_text"] = with_text
+    # Codex conversation text follows the same switch (off by default): only the 8 newest Codex sessions, text only.
+    if with_text and cx:
+        for x in cx.get("sessions", [])[:8]:
+            try:
+                tm = codex_usage.tail_messages(x["path"])
+                if tm:
+                    transcript_text[x["id"]] = tm
+            except Exception as e:  # noqa: BLE001
+                print("codex text:", x["id"], repr(e)[:120], file=sys.stderr)
     # Conversation text only when the phone asked for it; otherwise remove an earlier copy.
     text_path = os.path.join(widget_dir, "claude-transcripts.json")
     signal.alarm(120)

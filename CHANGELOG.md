@@ -1,5 +1,17 @@
 # 更新紀錄
 
+## 2026.12.07.1
+
+- **加入 Codex（OpenAI）**：Mac 端新增 `mac/codex_usage.py`（`install.sh` 會一起裝），讀 `~/.codex/sessions/**/rollout-*.jsonl(.zst)`，只輸出計數；沒有 Codex 資料時一切照舊。
+  - 額度：5 小時與每週用量百分比與相對重置時間（用 `window_minutes` 分辨兩個窗，已過重置時間就顯示「已重置」，不顯示舊百分比）。
+  - 今日／7 日／30 日 tokens、各模型速度（輸出 tokens ÷ 回應耗時，p50 與樣本數，`speed_method` 寫在匯出裡）、費用估算。
+  - 費用照 OpenAI 官方牌價頁（`developers.openai.com/api/docs/pricing.md` 的 Standard 表，每天讀一次、失敗沿用上次，`price_source` 標 official／cache／none）；牌價表沒有的模型標「未定價」，不編數字。這是「若以 API 計價」的估算，用 ChatGPT 方案時 Codex 不按 token 計費。
+  - 增量讀檔：每個檔以 mtime 與大小快取在 `codex-cache.json`，每 5 分鐘只解壓新檔或改過的檔。
+- **小工具**：新頁面「Codex」；其他每一頁（小／中／大）底部多一小塊 Codex（5 小時與每週百分比與重置時間在最前面，其次今日 tokens、速度、費用）；鎖定畫面單行與長方形都有 Codex 兩個額度，圓形在沒有 session 等你時顯示 Codex 5 小時；Siri 摘要多一句 Codex。
+- **紀錄頁與備份**：紀錄頁多列 Codex session（以模型命名、不含標題與資料夾，沒有 200 MB 警告）；點進去可複製 Codex 接手提示；「同步對話文字」開啟時也備份最新 8 個 Codex session 的最後 12 則文字。額度重置與 5 小時用量過門檻的通知也涵蓋 Codex。
+- `session-transcript` skill 新增 `codex-list`、`codex-read`；`doctor.sh` 檢查 Codex 紀錄與 `compression.zstd`。
+- 盤點每一項功能的 Claude／Codex 支援與不適用原因：[docs/codex-support.md](docs/codex-support.md)。測試：`/opt/homebrew/bin/python3 tools/test_codex_usage.py`。
+
 ## 2026.12.05.15
 
 - **小工具與 `session-transcript` skill 互為備援**（session 斷線接不回去時，哪一邊都能接手）：

@@ -34,6 +34,17 @@ done
   || bad "iCloud 雲碟沒開：系統設定 → Apple 帳號 → iCloud → iCloud 雲碟，打開「同步這台 Mac」"
 if [ -d "$SCRIPTABLE" ]; then ok "Scriptable 的 iCloud 資料夾存在"
 else bad "還沒有 Scriptable 的 iCloud 資料夾：在 iPhone 安裝 Scriptable（App Store 免費）、打開一次並允許 iCloud，一兩分鐘後這台 Mac 會出現該資料夾"; fi
+if [ -d "$HOME/.codex/sessions" ]; then
+  nc=$(find "$HOME/.codex/sessions" -name 'rollout-*.jsonl*' 2>/dev/null | head -50 | wc -l | tr -d ' ')
+  if [ "$nc" -gt 0 ]; then
+    ok "找到 Codex 使用紀錄（~/.codex/sessions）：小工具會多一塊 Codex 額度、速度與費用估算"
+    zst=$(find "$HOME/.codex/sessions" -name '*.jsonl.zst' 2>/dev/null | head -1 || true)
+    if [ -n "$zst" ]; then
+      if "$PY" -c 'from compression import zstd' 2>/dev/null; then ok "python3 能讀 .jsonl.zst（compression.zstd）"
+      else warn "這個 python3 沒有 compression.zstd（需要 3.14）：壓縮過的 Codex 紀錄會被略過，改用 /opt/homebrew/bin/python3"; fi
+    fi
+  else warn "~/.codex/sessions 是空的：沒有 Codex 區塊（不影響 Claude 各頁）"; fi
+else warn "沒有 ~/.codex/sessions：沒用過 Codex，小工具不會出現 Codex 區塊（不影響 Claude 各頁）"; fi
 [ -d "/Applications/Claude.app" ] && ok "Claude Desktop 已安裝" \
   || warn "沒有 Claude Desktop：「狀態」「寵物」頁與 Remote Control 心跳需要它"
 [ "$PRE" = 1 ] && { echo; [ "$FAIL" = 0 ] && echo "安裝前檢查通過。" || echo "請先處理 [!!] 項目。"; exit "$FAIL"; }

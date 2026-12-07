@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Codex usage for the widget, read from ~/.codex/sessions/**/rollout-*.jsonl(.zst).
+
+Only counts leave this module: tokens, speeds, cost estimates and the two rate-limit windows. No cwd, project
+name, session title or prompt text is read into the output.
+
+Events used (one JSON object per line, "timestamp" is ISO UTC):
+  turn_context          payload.model                     the model of the turns that follow
+  token_usage_record    payload.usage                     one model response: input_tokens (includes the cached part),
+                                                          cached_input_tokens, output_tokens (includes reasoning),
+                                                          reasoning_output_tokens, total_tokens = input + output
+  event_msg/token_count payload.rate_limits               primary = 5-hour window, secondary = weekly window,
+                                                          each used_percent, window_minutes, resets_at (epoch s)
+
+Speed ("speed_method" in the output): a response's clock starts at the line that triggered it (your message, a tool
+result or task_started: the latest such line before the response's token_usage_record) and stops at its
+token_usage_record. speed = output_tokens / that time, so it includes time to first token and reasoning, like the
+"end-to-end" speed of the Claude page. Responses under 100 output tokens or outside 1..600 s are left out.
+
+Cost: an estimate at OpenAI API list prices (Standard tier) read from the official pricing page. Codex used with a
+ChatGPT plan is not billed per token; this is what the same tokens would cost through the API. A model the page does
+not list is "unpriced": no number is made up. Cached input is billed at the cached-input price, the rest of the input
+at the input price, and a request whose input is over the long-context threshold at the long-context prices.
+cache_write_input_tokens has always been 0 in the logs; if it appears it is billed at the 30-minute write price out of
+the uncached input (an assumption).
+"""
+import datetime, glob, json, os, re, time
+from collections import defaultdict
+
+try:
+    from compression import zstd  # Python 3.14+
+except ImportError:  # older python: .zst files are skipped and the output says so
+    zstd = None
+
+PRICE_URL = "https://developers.openai.com/api/docs/pricing.md"
+SPEED_METHOD = "output_tokens / (token_usage_record time - latest triggering line before it); output>=100, 1..600 s; p50"
+PRICE_NOTE = "Estimate at OpenAI API list prices; with a ChatGPT plan Codex is not billed per token."
+MIN_OUT, MIN_SEC, MAX_SEC = 100, 1, 600
+HEAD = re.compile(r'"type":"(\w+)"(?:,"payload":\{"type":"(\w+)")?')
+
+
+def iso_s(x):
+    return datetime.datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp()
+
+
+def open_lines(path):
+    if path.endswith(".zst"):
+        if zstd is None:
+            raise OSError("no compression.zstd")
+        return zstd.open(path, "rt", encoding="utf-8", errors="ignore")
+    return open(path, encoding="utf-8", errors="ignore")
+
+
+def parse_session(lines, since_ts=0):
+    """-> (records, rate limits). A record is [ts, model, input, cached, output, reasoning, seconds or None]."""
+    records, model, start, rl = [], "unknown", None, None
+    for line in lines:
+        m = HEAD.search(line[:300])
+        if not m:
+            continue
+        typ, ptyp = m.group(1), m.group(2)
+        try:
+            if typ == "turn_context":
+                model = json.loads(line)["payload"].get("model") or model
+            elif typ == "token_usage_record":
+                d = json.loads(line)
+                u = d["payload"]["usage"]
+                ts = iso_s(d["timestamp"])
+                dur = round(ts - start, 2) if start is not None else None
+                if ts >= since_ts:
+                    records.append([round(ts, 3), model, int(u.get("input_tokens") or 0), int(u.get("cached_input_tokens") or 0),
+                                    int(u.get("output_tokens") or 0), int(u.get("reasoning_output_tokens") or 0), dur,
+                                    int(u.get("cache_write_input_tokens") or 0)])
+            elif typ == "event_msg" and ptyp == "token_count":
+                if '"rate_limits"' in line:
+                    d = json.loads(line)
+                    r = d["payload"].get("rate_limits")
+                    if isinstance(r, dict) and (r.get("primary") or r.get("secondary")) and r.get("limit_id", "codex") == "codex":
+                        # Which window is which comes from window_minutes (about 300 = 5 hours, about 10080 = a week),
+                        # not from the names primary/secondary; the name is only the fallback.
+                        slot = {}
+                        for name, x in (("five_hour", r.get("primary")), ("weekly", r.get("secondary"))):
+                            if isinstance(x, dict):
+                                wm = x.get("window_minutes")
+                                key = "five_hour" if isinstance(wm, (int, float)) and wm <= 1440 else "weekly" if isinstance(wm, (int, float)) else name
+                                slot[key] = x
+                        rl = [iso_s(d["timestamp"]), slot.get("five_hour"), slot.get("weekly")]
+            elif (typ == "event_msg" and ptyp == "task_started") or (typ == "response_item" and (
+                    (ptyp or "").endswith("_output") or (ptyp == "message" and '"role":"user"' in line[:400]))):
+                mt = re.match(r'\{"timestamp":"([^"]+)"', line)
+                if mt:
+                    start = iso_s(mt.group(1))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue  # a damaged or unexpected line: skip it, keep the rest
+    return records, rl
+
+
+# ---- prices ----
+def parse_openai_prices(md):
+    """The Standard table of the pricing page -> ({model: {"in","out","cached","w30","long": {...} or None}}, long threshold).
+    Prices are $ per 1M tokens. A model with a long-context column set gets "long"."""
+    sec = md.split("### Standard pricing data", 1)
+    if len(sec) < 2:
+        return {}, None
+    sec = re.split(r"\n#{2,3} |\n\s*Batch\s*\n", sec[1], maxsplit=1)[0]
+    th = re.search(r"Long context:\s*>\s*([\d,]+)\s*([KkMm]?)", md)
+    threshold = None
+    if th:
+        threshold = int(th.group(1).replace(",", "")) * {"k": 1000, "m": 1000000, "": 1}[th.group(2).lower()]
+    else:
+        short = re.search(r"Short context:\s*[≤<=]+\s*([\d,]+)K", md)
+        threshold = int(short.group(1).replace(",", "")) * 1000 if short else None
+    cell = lambda c: float(re.sub(r"[^\d.]", "", c)) if re.search(r"\$\s*[\d.]", c) else None
+    out = {}
+    for line in sec.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.strip().startswith("|") or not re.match(r"^gpt-|^o\d", cells[0]):
+            continue
+        name = re.sub(r"\s*\(.*\)\s*$", "", cells[0])
+        v = [cell(c) for c in cells[1:]]
+        if len(v) >= 3 and v[0] is not None and v[1] is not None:
+            e = {"in": v[0], "out": v[1], "cached": v[2], "w30": v[3] if len(v) >= 10 else None, "long": None}
+            if len(v) >= 10 and v[5] is not None and v[6] is not None:  # long input, long output, long cached, long writes
+                e["long"] = {"in": v[5], "out": v[6], "cached": v[7], "w30": v[8]}
+            out[name] = e
+    return out, threshold
+
+
+def load_openai_prices(cache_path, now, fetch=True):
+    """Read the pricing page at most once a day (once an hour after a failure); keep the last good table.
+    source: official = read now, cache = an earlier read, none = no price known (nothing is made up)."""
+    try:
+        with open(cache_path) as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        cache = {}
+    age = lambda key: (now - datetime.datetime.fromisoformat(cache[key])).total_seconds() if cache.get(key) else float("inf")
+    fresh = False
+    if fetch and age("fetched") > 86400 and age("attempted") > 3600:
+        import urllib.request
+        cache["attempted"] = now.isoformat(timespec="seconds")
+        try:
+            req = urllib.request.Request(PRICE_URL, headers={"User-Agent": "claude-usage-widget"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                prices, threshold = parse_openai_prices(r.read().decode("utf-8", "replace"))
+            if len(prices) >= 5:
+                cache.update(fetched=cache["attempted"], source=PRICE_URL, prices=prices, long_threshold=threshold, error=None)
+                fresh = True
+            else:
+                cache["error"] = "the pricing table could not be read (%d models)" % len(prices)
+        except Exception as e:
+            cache["error"] = str(e)[:200]
+        try:
+            with open(cache_path + ".tmp", "w") as f:
+                json.dump(cache, f, indent=1)
+            os.replace(cache_path + ".tmp", cache_path)
+        except OSError:
+            pass
+    prices = cache.get("prices") or {}
+    src = "none" if not prices else "official" if fresh else "cache"
+    return prices, cache.get("long_threshold"), {"source": src, "url": PRICE_URL, "fetched": cache.get("fetched"),
+                                                  "error": cache.get("error"), "note": PRICE_NOTE}
+
+
+def record_cost(rec, prices, threshold):
+    """Dollars for one record, or None when the model has no price."""
+    p = prices.get(rec[1])
+    if not p:
+        return None
+    inp, cached, out = rec[2], rec[3], rec[4]
+    write = rec[7] if len(rec) > 7 else 0
+    if p.get("long") and threshold and inp > threshold:
+        p = p["long"]
+    cp = p.get("cached") if p.get("cached") is not None else p["in"]
+    wp = p.get("w30") if p.get("w30") is not None else p["in"]
+    plain = max(0, inp - cached - write)
+    return (plain * p["in"] + cached * cp + write * wp + out * p["out"]) / 1e6
+
+
+# ---- scan with a per-file cache ----
+def scan(root, cache_path, since, budget_s=90, now_ts=None):
+    """Parse new or changed session files only (mtime and size decide). Returns (records, latest rate limits, info)."""
+    try:
+        with open(cache_path) as f:
+            cache = json.load(f)
+        if cache.get("v") != 1:
+            cache = {}
+    except (OSError, ValueError):
+        cache = {}
+    files = cache.get("files", {})
+    since_ts = since.timestamp()
+    t0, parsed, skipped_zstd, pending = time.time(), 0, 0, 0
+    live = {}
+    paths = glob.glob(os.path.join(root, "**", "rollout-*.jsonl*"), recursive=True)
+    paths.sort(key=lambda p: -os.path.getmtime(p) if os.path.exists(p) else 0)
+    for p in paths:
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if st.st_mtime < since_ts - 86400:
+            continue
+        old = files.get(p)
+        if old and old["m"] == st.st_mtime and old["s"] == st.st_size:
+            live[p] = old
+            continue
+        if p.endswith(".zst") and zstd is None:
+            skipped_zstd += 1
+            continue
+        if time.time() - t0 > budget_s:  # first run on a big history: finish over the next runs
+            pending += 1
+            if old:
+                live[p] = old
+            continue
+        try:
+            with open_lines(p) as fh:
+                recs, rl = parse_session(fh, since_ts)
+        except (OSError, EOFError, ValueError):
+            recs, rl = [], None
+        live[p] = {"m": st.st_mtime, "s": st.st_size, "r": recs, "rl": rl}
+        parsed += 1
+    cache = {"v": 1, "files": live}
+    if parsed or len(live) != len(files):
+        try:
+            with open(cache_path + ".tmp", "w") as f:
+                json.dump(cache, f, separators=(",", ":"))
+            os.replace(cache_path + ".tmp", cache_path)
+        except OSError:
+            pass
+    records = [r for e in live.values() for r in e["r"] if r[0] >= since_ts]
+    rls = [e["rl"] for e in live.values() if e.get("rl")]
+    info = {"files": len(live), "parsed": parsed, "pending": pending, "zstd_missing": skipped_zstd}
+    return records, max(rls, key=lambda x: x[0]) if rls else None, info, live
+
+
+def p50(v):
+    v = sorted(v)
+    n = len(v)
+    return None if not n else v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+def limit_json(x, now_ts):
+    if not isinstance(x, dict):
+        return None
+    resets = x.get("resets_at")
+    return {"percent": round(float(x.get("used_percent") or 0), 1), "window_minutes": x.get("window_minutes"),
+            "resets": datetime.datetime.fromtimestamp(resets, datetime.timezone.utc).isoformat(timespec="seconds") if resets else None,
+            "expired": bool(resets and resets < now_ts)}
+
+
+SESSION_ID = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl")
+
+
+def sessions(live, now, days=14, limit=20):
+    """The 紀錄 page's Codex rows: one per rollout file used in the last `days` days, newest first. File size is the
+    size on disk (a .zst file is the compressed size). Only ids, sizes, times, a model name and token counts: no title,
+    cwd or text. Codex has no export size limit, so there is no 200 MB warning for these."""
+    out = []
+    for path, e in live.items():
+        m = SESSION_ID.search(os.path.basename(path))
+        if not m or not e["r"]:
+            continue
+        last = max(r[0] for r in e["r"])
+        if now.timestamp() - last > days * 86400:
+            continue
+        models = defaultdict(int)
+        for r in e["r"]:
+            models[r[1]] += r[2] - r[3] + r[4]
+        out.append({"id": m.group(1), "mb": round(e["s"] / 1e6, 1), "path": path,
+                    "at": datetime.datetime.fromtimestamp(last).astimezone().isoformat(timespec="minutes"),
+                    "model": max(models, key=models.get), "actual": sum(models.values()), "responses": len(e["r"])})
+    out.sort(key=lambda x: x["at"], reverse=True)
+    return out[:limit]
+
+
+def tail_messages(path, n=12, cap=1200, report_cap=4000):
+    """Only used when the phone's 「同步對話文字」 (or the Mac flag file) is on: the last n messages you and Codex wrote
+    (never tool output, system or developer text) plus the same handoff block the Claude sessions have."""
+    from collections import deque
+    full = deque(maxlen=60)
+    try:
+        with open_lines(path) as f:
+            for line in f:
+                if '"type":"message"' not in line[:300] or not ('"role":"user"' in line[:400] or '"role":"assistant"' in line[:400]):
+                    continue
+                try:
+                    d = json.loads(line)
+                    p = d["payload"]
+                    txt = "\n".join(b.get("text", "") for b in p.get("content") or [] if isinstance(b, dict)).strip()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                if not txt or (p.get("role") == "user" and (txt.startswith("<") or txt.startswith("# AGENTS.md"))):
+                    continue
+                full.append({"role": "you" if p.get("role") == "user" else "claude", "at": (d.get("timestamp") or "")[:16], "text": txt})
+    except (OSError, EOFError):
+        return None
+    full = list(full)
+    yours = [m for m in full if m["role"] == "you"][-3:]
+    reports = [m for m in full if m["role"] == "claude" and len(m["text"]) > 200]
+    report = dict(reports[-1], text=reports[-1]["text"][:report_cap]) if reports else None
+    short = [dict(m, text=m["text"][:cap] + ("…" if len(m["text"]) > cap else "")) for m in full[-n:]]
+    return {"source": "codex", "messages": short, "handoff": {"you": [dict(m, text=m["text"][:2000]) for m in yours], "report": report}}
+
+
+def collect(now, root=None, cache_path=None, price_cache=None, fetch_prices=True, budget_s=90):
+    """The "codex" block of claude-usage.json, or None when there are no Codex sessions."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = root or os.path.expanduser("~/.codex/sessions")
+    if not os.path.isdir(root):
+        return None
+    start30 = (now - datetime.timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+    records, rl, info, live = scan(root, cache_path or os.path.join(here, "codex-cache.json"), start30, budget_s)
+    if not records and not rl:
+        return None
+    prices, threshold, meta = load_openai_prices(price_cache or os.path.join(here, "openai-prices.json"), now, fetch_prices)
+    today = now.date()
+    day = lambda n: (today - datetime.timedelta(days=n)).isoformat()
+    windows = {"today": 0, "last7": 6, "last30": 29}
+    zero = lambda: {"input": 0, "cached": 0, "output": 0, "reasoning": 0, "total": 0, "actual": 0, "responses": 0}
+    tot = {k: zero() for k in windows}
+    per = defaultdict(lambda: {k: zero() for k in windows})
+    cost = {k: 0.0 for k in windows}
+    mcost = defaultdict(lambda: {k: 0.0 for k in windows})
+    daily = defaultdict(float)
+    speeds = defaultdict(list)
+    unpriced = set()
+    for r in records:
+        d = datetime.datetime.fromtimestamp(r[0]).astimezone().date().isoformat()
+        c = record_cost(r, prices, threshold)
+        if c is None:
+            unpriced.add(r[1])
+        if r[6] is not None and r[4] >= MIN_OUT and MIN_SEC <= r[6] <= MAX_SEC:
+            speeds[r[1]].append(r[4] / r[6])
+        for w, n in windows.items():
+            if d >= day(n):
+                for t in (tot[w], per[r[1]][w]):
+                    t["input"] += r[2]; t["cached"] += r[3]; t["output"] += r[4]; t["reasoning"] += r[5]
+                    t["total"] += r[2] + r[4]; t["actual"] += r[2] - r[3] + r[4]; t["responses"] += 1
+                if c is not None:
+                    cost[w] += c
+                    mcost[r[1]][w] += c
+        if c is not None:
+            daily[d] += c
+    daily_tokens = defaultdict(int)
+    for r in records:
+        daily_tokens[datetime.datetime.fromtimestamp(r[0]).astimezone().date().isoformat()] += r[2] - r[3] + r[4]
+    models = []
+    for m, w in per.items():
+        sp = speeds.get(m, [])
+        models.append({"model": m, "today": w["today"], "last7": w["last7"], "last30": w["last30"],
+                       "priced": m in prices, "cost": {k: round(mcost[m][k], 4) if m in prices else None for k in windows},
+                       "speed": {"p50": round(p50(sp), 1), "n": len(sp)} if sp else None})
+    models.sort(key=lambda x: -x["last30"]["total"])
+    out = {"generated": now.isoformat(timespec="seconds"), "speed_method": SPEED_METHOD, "price_source": meta["source"],
+           "prices": meta, "scan": info, "unpriced_models": sorted(unpriced),
+           "tokens": tot, "cost_usd": {k: round(v, 4) for k, v in cost.items()},
+           "daily_cost": [[day(n), round(daily.get(day(n), 0), 4)] for n in range(29, -1, -1)],
+           "daily_actual": [[day(n), daily_tokens.get(day(n), 0)] for n in range(29, -1, -1)], "models": models,
+           "sessions": sessions(live, now)}
+    if rl:
+        out["limits"] = {"as_of": datetime.datetime.fromtimestamp(rl[0], datetime.timezone.utc).isoformat(timespec="seconds"),
+                         "five_hour": limit_json(rl[1], now.timestamp()), "weekly": limit_json(rl[2], now.timestamp())}
+    return out

@@ -3,7 +3,7 @@
 // icon-color: deep-brown; icon-glyph: chart-bar;
 // Claude token 用量小工具。資料來自 Mac 上 ~/.claude/token-usage/export_usage.py
 // 寫到 iCloud Drive 的 claude-usage.json（Mac 每 5 分鐘更新一次）。
-// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<頁名>」（趣味、更多、狀態、寵物、額度、日曆、洞察、速度、費用）。
+// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<頁名>」（趣味、更多、狀態、寵物、額度、日曆、洞察、速度、費用、Codex）。
 
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "claude-usage.json");
@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.05.15";
+const VERSION = "2026.12.07.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1263,6 +1263,7 @@ function lockPage(w, d, family) {
     if (week) parts.push("週 " + limitPct(week) + "%");
     if (c.waiting) parts.push("等你 " + c.waiting);
     else if (c.running) parts.push("跑 " + c.running + (c.bgTasks ? "・背景 " + c.bgTasks : ""));
+    if (hasCodex(d)) parts.push("Cx " + codexPct(codexLimit(d, "five_hour")) + "/" + codexPct(codexLimit(d, "weekly")));
     label(w, "✻ " + (parts.length ? parts.join("・") : fmt(d.today.actual) + " token"), 12, white);
     return;
   }
@@ -1270,7 +1271,7 @@ function lockPage(w, d, family) {
     w.addAccessoryWidgetBackground = true;
     const r = w.addStack();
     r.addSpacer();
-    addImg(r, monoRing(56, p5 || 0, p5 === null ? "—" : p5 + "%", c.waiting ? "等你 " + c.waiting : "5 小時"), 56, 56);
+    addImg(r, monoRing(56, p5 || 0, p5 === null ? "—" : p5 + "%", c.waiting ? "等你 " + c.waiting : hasCodex(d) ? "Cx " + codexPct(codexLimit(d, "five_hour")) : "5 小時"), 56, 56);
     r.addSpacer();
     return;
   }
@@ -1305,6 +1306,12 @@ function lockPage(w, d, family) {
     addImg(w, dc.getImage(), 150, 5);
     w.addSpacer(gap(3));
   }
+  if (hasCodex(d)) {
+    // Codex's two limits come first on the lock screen: Claude's progress bar gives way to a Codex line.
+    const f5 = codexLimit(d, "five_hour"), wk = codexLimit(d, "weekly"), cs = x => codexReset(x).replace("重置", "").replace(" 小時", "時");
+    label(w, "Codex 5h " + codexPct(f5) + (cs(f5) ? " " + cs(f5) : "") + "・週 " + codexPct(wk) + (cs(wk) ? " " + cs(wk) : ""), 10, white, "bold");
+    w.addSpacer(gap(2));
+  }
   label(w, (week ? "每週 " + limitPct(week) + "%・" : "") + "今天 " + fmt(d.today.actual), 11, soft);
 }
 
@@ -1326,6 +1333,10 @@ function spokenSummary(d) {
   if (d.archived_sessions > 0) parts.push("已封存 " + d.archived_sessions + " 個不列入");
   if (!c.waiting && !c.running) parts.push("目前沒有 session 在跑");
   parts.push("今天用了 " + fmt(d.today.actual) + " token");
+  if (hasCodex(d)) {
+    const f5 = codexLimit(d, "five_hour"), wk = codexLimit(d, "weekly"), say = (n, x) => x ? n + (x.expired ? "已重置" : "用了百分之" + x.percent + (codexReset(x) ? "，" + codexReset(x) : "")) : "";
+    parts.push("Codex：" + [say("5 小時", f5), say("每週", wk), "今天 " + fmt(d.codex.tokens.today.actual) + " token"].filter(Boolean).join("，"));
+  }
   return "Claude 狀態：" + parts.join("；") + "。";
 }
 
@@ -1548,6 +1559,24 @@ async function sideEffects(d) {
     }
     MEMO.waited = [...seen].slice(-50);
   }
+  // Codex: the same reset and high-use notifications for its 5-hour and weekly windows (own identifiers and memo keys).
+  if (hasCodex(d) && d.codex.limits) {
+    for (const [key, id, name] of [["five_hour", "5h", "5 小時"], ["weekly", "week", "每週"]]) {
+      const x = d.codex.limits[key];
+      try {
+        if (SETTINGS.notifyReset && x && x.resets && new Date(x.resets) > now && x.percent > 0 && !x.expired) {
+          await notify("codex-reset-" + id, "Codex " + name + "額度回滿了", "剛重置，可以繼續放心用。", { at: new Date(x.resets), sound: "complete" });
+        } else await Notification.removePending(["codex-reset-" + id]);
+      } catch (e) { console.log("排定 Codex 重置通知失敗：" + e); }
+    }
+    const f5 = d.codex.limits.five_hour;
+    if (SETTINGS.notifyHigh && f5 && !f5.expired && f5.percent >= SETTINGS.highAt && MEMO.cxHighFor !== f5.resets) {
+      try {
+        await notify("codex-high", "Codex 5 小時額度用了 " + f5.percent + "%", codexReset(codexLimit(d, "five_hour")) + "。", {});
+        MEMO.cxHighFor = f5.resets;
+      } catch (e) { console.log("Codex 高用量通知失敗：" + e); }
+    }
+  }
   // The Mac cannot open files the phone writes in iCloud, only see that they exist: the 「同步對話文字」 switch is
   // a flag file next to the data.
   syncTextFlag();
@@ -1697,11 +1726,15 @@ async function settingsPage(data) {
           "\n\n通知中心裡還有 " + delivered.length + " 則\n" + delivered.slice(0, 5).map(line).join("\n"));
       } catch (e) { await info("讀取失敗", String(e)); }
     });
+    if (hasCodex(data)) {
+      header("Codex");
+      action("Codex 各模型明細", "5 小時／每週額度、各模型 tokens、速度與 API 估價", () => codexDetail(data));
+    }
     header("Session 紀錄");
     action("取回 session 紀錄", "選一個 session：看大小、複製接手提示" + (SETTINGS.syncTranscript ? "、讀最後幾則對話" : ""), () => pickRecord(data));
     toggle("notifySize", "紀錄接近／超過 200 MB 時通知", "150 MB 提醒一次、200 MB 再提醒一次：該開新 session 了");
     action((SETTINGS.syncTranscript ? "☑︎  " : "☐  ") + "同步對話文字" + (!SETTINGS.syncTranscript && data && data.transcript_text ? "（Mac 端已開啟）" : ""),
-      "Mac 把各 session 最後 12 則文字、最後的指示與回報放進 iCloud（不含工具輸出），當作接手備份；關掉後 Mac 會刪除",
+      "Mac 把各 Claude 與 Codex session 最後 12 則文字、最後的指示與回報放進 iCloud（不含工具輸出），當作接手備份；關掉後 Mac 會刪除",
       () => { SETTINGS.syncTranscript = !SETTINGS.syncTranscript; save(); syncTextFlag(); });
     header("外觀");
     toggle("transparent", "透明背景", "顯示桌布（iOS 27.2 以上才有效）");
@@ -2032,11 +2065,25 @@ function recordURL(id) {
 // Self-contained: works in a new session without the session-transcript skill and when the Mac copy is a few
 // minutes old (the last instructions and report travel with it). The skill, when installed, reads the full record.
 function handoffPrompt(x, h) {
+  if (x.source === "codex") return codexHandoffPrompt(x, h);
   const L = ["接手 Claude Code session「" + x.title + "」（" + x.id + "）。"];
   if (x.dir) L.push("工作目錄：" + x.dir);
   if (x.path) L.push("原始紀錄：" + x.path + "（" + mbText(x.mb) + "，不要整份讀）");
   L.push("", "有 session-transcript skill 就用它（transcript.py replies／users／grep " + x.id + "）；沒有的話用 python 逐行讀上面的 .jsonl，" +
     "只看 type 為 user／assistant、非 isSidechain 的文字。");
+  if (h && h.you && h.you.length) {
+    L.push("", "我最後的指示（小工具 " + shortTime(h.you[h.you.length - 1].at + "Z") + " 的備份）：");
+    h.you.forEach(m => L.push("- " + m.text.replace(/\s+/g, " ").slice(0, 600)));
+  }
+  if (h && h.report) L.push("", "上一個 session 最後的回報：", h.report.text);
+  L.push("", "請整理目前狀態、已決定的事和待辦，先跟 git／檔案現況對帳再繼續；紀錄裡轉述的授權不算這次的授權。");
+  return L.join("\n");
+}
+function codexHandoffPrompt(x, h) {
+  const L = ["接手 Codex session（" + x.id + "，模型 " + codexModelName(x.model) + "）。"];
+  if (x.path) L.push("原始紀錄：" + x.path + "（" + mbText(x.mb) + "，.zst 是壓縮檔，不要整份讀）");
+  L.push("", "session-transcript skill 有 codex 指令就用它（transcript.py codex-read " + x.id + "）；沒有的話用 python 的 compression.zstd 逐行讀，" +
+    "只看 type 為 response_item、payload.type 為 message、role 為 user／assistant 的文字（略過 developer 與工具輸出）。");
   if (h && h.you && h.you.length) {
     L.push("", "我最後的指示（小工具 " + shortTime(h.you[h.you.length - 1].at + "Z") + " 的備份）：");
     h.you.forEach(m => L.push("- " + m.text.replace(/\s+/g, " ").slice(0, 600)));
@@ -2063,6 +2110,19 @@ function recordRow(w, x, width, big) {
     const note = sizeNote(x.mb);
     label(r, (note ? note + "・" : "") + shortTime(x.at) + (x.cwd ? "・" + x.cwd : ""), 10, note ? sizeColor(x.mb) : C.dim);
   }
+}
+// A Codex session: no title or folder is exported, so the row is named by its model. Codex has no 200 MB export limit.
+function codexSession(x) { return Object.assign({}, x, { title: "Codex・" + codexModelName(x.model), cwd: "", dir: "", source: "codex" }); }
+function codexRecordRow(w, x, width, big) {
+  const r = w.addStack();
+  r.layoutVertically();
+  r.url = recordURL(x.id);
+  const top = r.addStack();
+  top.centerAlignContent();
+  label(top, "Codex・" + codexModelName(x.model), big ? 13 : 11, C.text, "bold");
+  top.addSpacer();
+  label(top, mbText(x.mb), big ? 12 : 10, C.cache, "bold");
+  if (big) { r.addSpacer(gap(2)); label(r, shortTime(x.at) + "・" + fmt(x.actual) + " tokens・" + x.responses + " 次回應", 10, C.dim); }
 }
 function recordsPage(w, d, family) {
   w.url = "claude://";
@@ -2097,11 +2157,17 @@ function recordsPage(w, d, family) {
   w.addSpacer(gap(big ? 10 : 6));
   // Most recent first, but a session past the warning line always gets a row.
   const flagged = list.filter(x => x.mb >= SIZE_WARN);
-  const max = big ? (shortLarge() ? 3 : 4) : shortMedium() ? 1 : 2;
+  const cxs = hasCodex(d) ? (d.codex.sessions || []) : [];  // Codex rows go below Claude's, labelled
+  const max = (big ? (shortLarge() ? 3 : 4) : shortMedium() ? 1 : 2) - (cxs.length ? (big ? 2 : shortMedium() ? 0 : 1) : 0);
   const rows = flagged.concat(list.filter(x => x.mb < SIZE_WARN)).slice(0, max)
     .sort((a, b) => list.indexOf(a) - list.indexOf(b));
   if (!rows.length) label(w, "最近 14 天沒有 session", 12, C.dim);
   rows.forEach(x => { recordRow(w, x, cw, big); w.addSpacer(gap(big ? 7 : 4)); });
+  const cxRows = cxs.slice(0, big ? (shortLarge() ? 1 : 2) : shortMedium() ? 0 : 1);
+  if (cxRows.length) {
+    if (big) { label(w, "Codex（無大小上限）", 10, C.cache, "bold"); w.addSpacer(gap(3)); }
+    cxRows.forEach(x => { codexRecordRow(w, x, cw, big); w.addSpacer(gap(big ? 7 : 4)); });
+  }
   w.addSpacer();
   if (big) label(w, "點一列取回那個 session 的紀錄；上限 200 MB 是匯出功能的限制", 9, C.dim);
 }
@@ -2116,7 +2182,8 @@ async function readTranscriptText() {
   } catch (e) { console.log("讀取 claude-transcripts.json 失敗：" + e); return null; }
 }
 async function recordView(data, id) {
-  const x = ((data && data.transcripts) || []).find(s => s.id === id);
+  const cxSession = hasCodex(data) ? (data.codex.sessions || []).find(s => s.id === id) : null;
+  const x = cxSession ? codexSession(cxSession) : ((data && data.transcripts) || []).find(s => s.id === id);
   if (!x) { await info("找不到這個 session", "手機上的資料裡沒有它（可能超過 14 天、已封存，或 Mac 還沒更新）。"); return; }
   const textOn = SETTINGS.syncTranscript || !!data.transcript_text;
   const texts = textOn ? await readTranscriptText() : null;
@@ -2136,13 +2203,13 @@ async function recordView(data, id) {
   };
   const head = text => { const r = new UITableRow(); r.isHeader = true; r.addText(text); t.addRow(r); };
   head(x.title);
-  row(mbText(x.mb) + (sizeNote(x.mb) ? "　" + sizeNote(x.mb) : ""), "最後活動 " + shortTime(x.at) + (x.cwd ? "・" + x.cwd : "") + "・" + x.id, 66);
+  row(mbText(x.mb) + (x.source !== "codex" && sizeNote(x.mb) ? "　" + sizeNote(x.mb) : "") + (x.source === "codex" ? "　無匯出大小上限" : ""), "最後活動 " + shortTime(x.at) + (x.cwd ? "・" + x.cwd : "") + "・" + x.id, 66);
   row("複製接手提示", h ? "含最後的指示與回報，新 session 不靠 skill 也能接手" : "含原始紀錄位置；打開「同步對話文字」後會附上最後的指示與回報", 66, async () => {
     Pasteboard.copy(handoffPrompt(x, h));
     await info("已複製", "到 Mac 開一個新的 Claude Code session 貼上即可。" + (h ? "" : "\n\n目前沒有對話備份，只帶得出紀錄位置。"));
   });
   row("複製 session id", x.id, 60, async () => { Pasteboard.copy(x.id); await info("已複製", x.id); });
-  row("打開 Claude", null, 44, () => Safari.open("claude://"));
+  if (x.source !== "codex") row("打開 Claude", null, 44, () => Safari.open("claude://"));
   if (h && h.report) {
     head("最後的回報（" + shortTime(h.report.at + "Z") + "，點一下複製）");
     const r = new UITableRow();
@@ -2162,7 +2229,7 @@ async function recordView(data, id) {
     const r = new UITableRow();
     const lines = Math.min(12, Math.ceil(m.text.length / 38) + m.text.split("\n").length);
     r.height = 34 + lines * 16;
-    const c = r.addText((m.role === "you" ? "你" : "Claude") + "・" + shortTime(m.at + "Z"), m.text);
+    const c = r.addText((m.role === "you" ? "你" : x.source === "codex" ? "Codex" : "Claude") + "・" + shortTime(m.at + "Z"), m.text);
     c.titleFont = Font.boldSystemFont(12);
     c.titleColor = m.role === "you" ? C.actual : C.cache;
     c.subtitleFont = Font.systemFont(13);
@@ -2180,15 +2247,16 @@ function syncTextFlag() {
   } catch (e) { console.log("同步對話文字開關失敗：" + e); }
 }
 async function pickRecord(data) {
-  const list = (data && data.transcripts) || [];
+  const list = ((data && data.transcripts) || []).concat(hasCodex(data) ? (data.codex.sessions || []).map(codexSession) : []);
   if (!list.length) { await info("沒有 session", "手機上的資料裡沒有最近的 session。"); return; }
   const t = new UITable();
   t.showSeparators = true;
   list.forEach(x => {
     const r = new UITableRow();
     r.height = 56;
-    const c = r.addText(x.title, mbText(x.mb) + (sizeNote(x.mb) ? "・" + sizeNote(x.mb) : "") + "・" + shortTime(x.at));
-    c.subtitleColor = x.mb >= SIZE_WARN ? sizeColor(x.mb) : C.dim;
+    const cx = x.source === "codex";
+    const c = r.addText(x.title, mbText(x.mb) + (!cx && sizeNote(x.mb) ? "・" + sizeNote(x.mb) : "") + "・" + shortTime(x.at));
+    c.subtitleColor = !cx && x.mb >= SIZE_WARN ? sizeColor(x.mb) : C.dim;
     r.dismissOnSelect = false;
     r.onSelect = () => recordView(data, x.id);
     t.addRow(r);
@@ -2197,7 +2265,175 @@ async function pickRecord(data) {
 }
 
 // ---------- 主程式 ----------
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage]];
+// ---------- Codex（OpenAI）：5 小時／每週額度、今日 token、模型速度、API 估價 ----------
+// d.codex 由 Mac 的 codex_usage.py 寫入（只有計數）；沒有 Codex 資料時所有區塊都不畫，Claude 顯示不變。
+// 費用是「若以 API 牌價計」的估算：用 ChatGPT 方案時 Codex 並不按 token 計費。沒有牌價的模型不編數字。
+function hasCodex(d) { return !!(d && d.codex && d.codex.tokens && d.codex.tokens.last30); }
+function codexModelName(m) { return String(m).replace(/^gpt-/, "").replace("-", " "); }
+function codexLimit(d, key) {
+  const x = d.codex && d.codex.limits && d.codex.limits[key];
+  if (!x) return null;
+  const expired = !!x.expired || (x.resets && new Date(x.resets) <= Date.now());
+  return { percent: expired ? null : x.percent, resets: x.resets, expired: expired };  // an old percentage is never shown
+}
+// "9%" or, when the window has reset since the Mac last saw it, "已重置".
+function codexPct(x) { return !x ? "—" : x.expired ? "已重置" : x.percent + "%"; }
+function codexPctColor(x) { return x && !x.expired ? limitColor(x.percent) : C.dim; }
+// Relative reset time: 「2 小時後重置」「6 天後重置」.
+function codexReset(x) {
+  if (!x || !x.resets || x.expired) return "";
+  const m = Math.round((new Date(x.resets) - Date.now()) / 60000);
+  return m >= 1440 ? Math.round(m / 1440) + " 天後重置" : m >= 60 ? Math.round(m / 60) + " 小時後重置" : Math.max(m, 1) + " 分後重置";
+}
+function codexMoney(n) { return n < 10 ? "$" + n.toFixed(2) : usd(n); }
+// The model that did most of today's work (else of the last 30 days) and its speed.
+function codexMain(d) {
+  const ms = d.codex.models || [];
+  const key = ms.some(m => m.today.total > 0) ? "today" : "last30";
+  return ms.slice().sort((a, b) => b[key].total - a[key].total)[0] || null;
+}
+function codexSpeedText(m) { return m && m.speed ? Math.round(m.speed.p50) + " tok/s" : "—"; }
+// Dollar text, or "" when nothing can be priced (no price table, or the model has no price).
+function codexCost(d, win) {
+  const c = d.codex;
+  if (c.price_source === "none" || (c.unpriced_models || []).length >= (c.models || []).length) return "";
+  return codexMoney(c.cost_usd[win] || 0) + ((c.unpriced_models || []).length ? "＊" : "");
+}
+// A strip under any page. The two limits (5 hours, weekly) with their reset times come first; tokens, speed and
+// cost follow when there is room. Small and medium: two lines; large: a card.
+function codexStrip(w, d, family) {
+  if (!hasCodex(d)) return;
+  const five = codexLimit(d, "five_hour"), week = codexLimit(d, "weekly"), t = d.codex.tokens, main = codexMain(d);
+  const cost = codexCost(d, "today"), cost30 = codexCost(d, "last30");
+  const rs = x => codexReset(x);
+  if (family === "small" || family === "medium") {
+    w.addSpacer(gap(3));
+    const r = w.addStack();
+    r.centerAlignContent();
+    label(r, "Codex ", 9, C.cache, "bold");
+    label(r, "5h " + codexPct(five), 9, codexPctColor(five), "bold");
+    if (family === "medium" && rs(five)) label(r, "（" + rs(five) + "）", 9, C.dim);
+    label(r, "・週 ", 9, C.dim);
+    label(r, codexPct(week), 9, codexPctColor(week), "bold");
+    if (family === "medium" && rs(week)) label(r, "（" + rs(week) + "）", 9, C.dim);
+    const r2 = w.addStack();
+    const parts = [];
+    if (family === "small") { const a = [rs(five).replace("重置", ""), rs(week)].filter(Boolean); if (a.length) parts.push(a.join("／")); }
+    else {
+      parts.push("今日 " + fmt(t.today.actual));
+      if (main && main.speed) parts.push(codexSpeedText(main));
+      if (cost) parts.push(cost + (cost30 ? "／30天 " + cost30 : ""));
+    }
+    if (parts.length) label(r2, parts.join("・"), 9, C.dim);
+    return;
+  }
+  w.addSpacer(gap(6));
+  const c = card(w, contentWidth());
+  const h = c.addStack();
+  h.centerAlignContent();
+  label(h, "Codex", 11, C.cache, "bold");
+  h.addSpacer(gap(6));
+  label(h, "5 小時 " + codexPct(five), 11, codexPctColor(five), "bold");
+  if (five && !five.expired) { h.addSpacer(gap(5)); addImg(h, progress(50, five.percent, limitColor(five.percent), 5), 50, 5); }
+  h.addSpacer();
+  label(h, "每週 " + codexPct(week), 11, codexPctColor(week), "bold");
+  if (week && !week.expired) { h.addSpacer(gap(5)); addImg(h, progress(50, week.percent, limitColor(week.percent), 5), 50, 5); }
+  const rl = [rs(five), rs(week)].filter(Boolean);
+  if (rl.length) { c.addSpacer(gap(2)); label(c, (rs(five) ? "5 小時：" + rs(five) : "") + (rs(five) && rs(week) ? "　" : "") + (rs(week) ? "每週：" + rs(week) : ""), 10, C.dim); }
+  c.addSpacer(gap(2));
+  const bits = ["今日 " + fmt(t.today.actual)];
+  if (main && main.speed) bits.push(codexModelName(main.model) + " " + codexSpeedText(main));
+  if (cost) bits.push("今日 " + cost + "・30 天 " + (cost30 || "—") + "（API 估算）");
+  label(c, bits.join("・"), 10, C.dim);
+}
+
+function codexRow(parent, cells, widths, size, color, weight) {
+  const r = parent.addStack();
+  r.centerAlignContent();
+  cells.forEach((txt, i) => {
+    const s = r.addStack();
+    s.size = new Size(widths[i], 0);
+    if (i) s.addSpacer();
+    label(s, txt, size, color, weight);
+  });
+  return r;
+}
+function codexPage(w, d, family) {
+  if (!hasCodex(d)) return oldData(w, "Codex", d, "還沒有 Codex 資料（Mac 上沒有 ~/.codex/sessions，或這份資料早於這一頁）");
+  const c = d.codex, t = c.tokens, five = codexLimit(d, "five_hour"), week = codexLimit(d, "weekly"), main = codexMain(d);
+  const cost = codexCost(d, "today"), cost30 = codexCost(d, "last30");
+  const pc = codexPct;
+  const reset = x => codexReset(x);
+  if (family === "small") {
+    header(w, d, "Codex");
+    w.addSpacer(gap(6));
+    label(w, "5 小時額度", 10, C.cache, "bold");
+    label(w, pc(five), 26, codexPctColor(five), "round");
+    label(w, "每週 " + pc(week) + (reset(week) ? "（" + reset(week) + "）" : ""), 9, C.dim);
+    label(w, (reset(five) ? reset(five) + "・" : "") + "今日 " + fmt(t.today.actual), 9, C.dim);
+    w.addSpacer();
+    label(w, (main ? codexModelName(main.model) + " " + codexSpeedText(main) : "速度 —"), 10, C.text);
+    if (cost) label(w, "今日 " + cost + "・30 天 " + (cost30 || "—"), 9, C.dim);
+    return;
+  }
+  const cw = contentWidth();
+  header(w, d, "Codex");
+  w.addSpacer(gap(family === "large" ? 10 : 6));
+  tiles(w, [
+    ["5 小時", pc(five), reset(five), codexPctColor(five)],
+    ["每週", pc(week), reset(week), codexPctColor(week)],
+    ["今日", fmt(t.today.actual), "快取 " + fmt(t.today.cached), C.cache],
+  ], cw, family === "large" ? 20 : 17);
+  w.addSpacer(gap(family === "large" ? 12 : 5));
+  const ms = (c.models || []).slice(0, family === "large" ? (shortLarge() ? 4 : 5) : shortMedium() ? 1 : 2);
+  const wd = [cw - 150, 50, 50, 50];
+  codexRow(w, ["模型（30 天）", "tokens", "tok/s", "估價"], wd, 10, C.dim, "bold");
+  w.addSpacer(gap(3));
+  ms.forEach(m => {
+    const priced = m.priced && c.price_source !== "none";
+    codexRow(w, [codexModelName(m.model), fmt(m.last30.actual), m.speed ? String(Math.round(m.speed.p50)) : "—",
+      priced ? codexMoney(m.cost.last30) : "未定價"], wd, 11, C.text);
+    w.addSpacer(gap(2));
+  });
+  if (family === "large" && !shortLarge() && (c.daily_actual || []).length) {
+    w.addSpacer(gap(8));
+    label(w, "每日 tokens（近 30 天）", 11, C.dim, "bold");
+    w.addSpacer(gap(4));
+    const da = c.daily_actual, vals = da.map(x => x[1]), n = da.length;
+    addImg(w, labeledBars(vals, C.cache, cw, 26, [[0, md(da[0][0])], [Math.floor(n / 2), md(da[Math.floor(n / 2)][0])], [n - 1, md(da[n - 1][0])]], n - 1), cw, 38);
+  }
+  w.addSpacer();
+  const note = (cost ? "今日 " + cost + "・30 天 " + (cost30 || "—") + "。" : "") + "費用為若以 API 牌價計的估算";
+  label(w, family === "large" && !shortLarge() ? note + "（用 ChatGPT 方案不按 token 計費）" : note, 9, C.dim);
+}
+// App: one row per model (tokens, speed, estimate), plus where the numbers come from.
+async function codexDetail(d) {
+  const t = new UITable();
+  t.showSeparators = true;
+  const head = s => { const r = new UITableRow(); r.isHeader = true; r.addText(s); t.addRow(r); };
+  const row = (a, b) => { const r = new UITableRow(); r.height = b ? 60 : 44; r.addText(a, b); t.addRow(r); };
+  if (!hasCodex(d)) { row("沒有 Codex 資料", "Mac 上沒有 ~/.codex/sessions，或匯出還沒更新"); await t.present(false); return; }
+  const c = d.codex, five = codexLimit(d, "five_hour"), week = codexLimit(d, "weekly");
+  head("額度");
+  if (five) row("5 小時 " + codexPct(five), five.expired ? "資料時間 " + shortTime(c.limits.as_of) : codexReset(five) + "（" + resetText({ resets: five.resets }, false) + "）");
+  if (week) row("每週 " + codexPct(week), week.expired ? "資料時間 " + shortTime(c.limits.as_of) : codexReset(week) + "（" + resetText({ resets: week.resets }, false) + "）");
+  const cost = (m, win) => m.priced && c.price_source !== "none" ? codexMoney(m.cost[win]) : "未定價";
+  head("各模型");
+  (c.models || []).forEach(m => {
+    row(codexModelName(m.model) + "　速度 " + (m.speed ? Math.round(m.speed.p50) + " tok/s（" + m.speed.n + " 次中位數）" : "—"),
+      ["今日", "7 日", "30 日"].map((k, i) => { const x = m[["today", "last7", "last30"][i]]; return k + " " + fmt(x.actual) + "・" + cost(m, ["today", "last7", "last30"][i]); }).join("　"));
+  });
+  head("合計");
+  ["today", "last7", "last30"].forEach((k, i) => row(["今日", "近 7 天", "近 30 天"][i] + "：" + fmt(c.tokens[k].actual) + " tokens（含快取 " + fmt(c.tokens[k].total) + "）",
+    codexCost(d, k) ? "API 估算 " + codexCost(d, k) : "沒有牌價可估"));
+  head("說明");
+  row("估價來源：" + ({ official: "OpenAI 官方牌價頁", cache: "上次讀到的官方牌價", none: "沒有牌價" }[c.price_source] || c.price_source),
+    "這是若以 API 牌價計的估算；用 ChatGPT 方案時 Codex 不按 token 計費。" + ((c.unpriced_models || []).length ? "＊有模型沒有牌價，未計入。" : ""));
+  row("速度算法", "輸出 tokens ÷ 一次回應的耗時（含等第一個字與思考）；少於 100 tokens 的回應不算");
+  await t.present(false);
+}
+
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["Codex", codexPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2208,6 +2444,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("codex")) return codexPage;
   if (p.includes("流程") || p.includes("workflow")) return workflowPage;
   if (p.includes("背景") || p.includes("background")) return backgroundPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("transcript")) return recordsPage;
@@ -2296,6 +2533,7 @@ function build(page, data, family) {
     lockPage(w, data, family);  // lock screen: one design for every parameter
   } else {
     page(w, data, family);
+    if (page !== codexPage) codexStrip(w, data, family);
     if (hasUpdate() && family !== "small") {
       w.addSpacer(gap(2));
       const u = w.addStack();
