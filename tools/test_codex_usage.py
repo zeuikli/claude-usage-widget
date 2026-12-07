@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Tests for mac/codex_usage.py with synthetic Codex session files. Run: /opt/homebrew/bin/python3 tools/test_codex_usage.py"""
-import datetime, json, os, sys, tempfile, unittest
+import datetime, json, os, sys, tempfile, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mac"))
 import codex_usage as cu
+
+os.environ["USAGE_WIDGET_CODEX_LIVE"] = "0"  # never ask the real Codex server from a test
 
 NOW = datetime.datetime.now().astimezone()
 T0 = (NOW - datetime.timedelta(hours=1)).astimezone(datetime.timezone.utc)
@@ -66,6 +68,25 @@ Short context: ≤272K input tokens. Long context: >272K input tokens.
 """
 
 
+FAKE_SERVER = r"""#!/usr/bin/env python3
+import json, sys, time
+mode = %r
+for line in sys.stdin:
+    o = json.loads(line)
+    if mode == "hang":
+        time.sleep(60)
+    if o.get("id") == 1:
+        print(json.dumps({"id": 1, "result": {}}), flush=True)
+    elif o.get("id") == 2:
+        print("not json", flush=True)
+        lim = {"limitId": "codex", "primary": {"usedPercent": 64, "windowDurationMins": 300, "resetsAt": 2000000000},
+               "secondary": {"usedPercent": 14, "windowDurationMins": 10080, "resetsAt": 2000500000}}
+        print(json.dumps({"id": 2, "result": {"rateLimits": lim, "rateLimitsByLimitId": {"codex": lim},
+              "rateLimitResetCredits": {"credits": [{"id": "SECRET-ID", "status": "available", "expiresAt": 1797112972, "title": "x"},
+                                                    {"id": "used", "status": "redeemed", "expiresAt": 1}]}}}), flush=True)
+"""
+
+
 class T(unittest.TestCase):
     def test_parse(self):
         recs, rl = cu.parse_session(good_lines())
@@ -102,6 +123,30 @@ class T(unittest.TestCase):
         b = [2.0, {"used_percent": 40.0, "resets_at": r5}, {"used_percent": 9.0, "resets_at": r5 + 500000}]
         m = cu.merge_limits(a, b)
         self.assertEqual((m[0], m[1]["used_percent"], m[2]["used_percent"]), (2.0, 60.0, 9.0))
+
+    def fake_codex(self, d, mode):
+        path = os.path.join(d, "codex")
+        with open(path, "w") as f:
+            f.write(FAKE_SERVER % mode)
+        os.chmod(path, 0o755)
+        return path
+
+    def test_official_limits(self):
+        os.environ["USAGE_WIDGET_CODEX_LIVE"] = "1"
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                rl, cr = cu.official_limits(timeout=10, codex=self.fake_codex(d, "ok"))
+                self.assertEqual((rl[1]["used_percent"], rl[1]["window_minutes"], rl[2]["used_percent"]), (64, 300, 14))
+                self.assertEqual(rl[2]["resets_at"], 2000500000)
+                self.assertEqual(cr["available"], 1)              # the redeemed one is not counted
+                self.assertNotIn("SECRET-ID", json.dumps(cr))     # no credit ids leave
+                t = time.time()
+                self.assertEqual(cu.official_limits(timeout=2, codex=self.fake_codex(d, "hang")), (None, None))
+                self.assertLess(time.time() - t, 8)               # a stuck server does not hold up the export
+                self.assertEqual(cu.official_limits(timeout=2, codex=os.path.join(d, "missing")), (None, None))
+        finally:
+            os.environ["USAGE_WIDGET_CODEX_LIVE"] = "0"
+        self.assertEqual(cu.official_limits(timeout=2, codex="/bin/true"), (None, None))  # switched off
 
     def test_bad_lines_do_not_crash(self):
         recs, rl = cu.parse_session(bad_lines())

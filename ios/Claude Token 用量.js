@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.08.1";
+const VERSION = "2026.12.08.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2441,6 +2441,9 @@ async function codexDetail(d) {
   head("額度");
   if (five) row("5 小時 " + codexPct(five), five.expired ? "資料時間 " + shortTime(c.limits.as_of) : codexReset(five) + "（" + resetText({ resets: five.resets }, false) + "）");
   if (week) row("每週 " + codexPct(week), week.expired ? "資料時間 " + shortTime(c.limits.as_of) : codexReset(week) + "（" + resetText({ resets: week.resets }, false) + "）");
+  const rc = c.limits && c.limits.reset_credits;
+  if (rc && rc.available) row("重置券 " + rc.available + " 張", rc.expires.length ? "最早 " + shortTime(rc.expires[0]) + " 到期" : "");
+  if (c.limits) row("額度來源", c.limits.source === "official" ? "Codex 伺服器（與 ChatGPT 用量頁相同）" : "Codex 對話紀錄（伺服器讀不到時的備援，可能稍舊）");
   const cost = (m, win) => m.priced && c.price_source !== "none" ? codexMoney(m.cost[win]) : "未定價";
   head("各模型");
   (c.models || []).forEach(m => {

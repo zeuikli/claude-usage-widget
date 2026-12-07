@@ -122,6 +122,91 @@ def parse_session(lines, since_ts=0):
     return records, rl
 
 
+# ---- the official figures, straight from the Codex server ----
+def find_codex():
+    import shutil
+    for c in (os.environ.get("USAGE_WIDGET_CODEX_BIN"), "/opt/homebrew/bin/codex", "/usr/local/bin/codex",
+              os.path.expanduser("~/.local/bin/codex"), shutil.which("codex")):
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def official_limits(timeout=20, codex=None):
+    """The rate limits the server reports now, read with Codex's own app-server (JSON-RPC over stdio,
+    account/rateLimits/read): the same numbers as ChatGPT's 用量與限制 page, also while no Codex is running.
+    Codex handles its sign-in itself; this reads no credentials and uses no tokens. Returns
+    ([time, five hour, weekly], reset credits) in the log format, or (None, None) when unavailable."""
+    import select, subprocess
+    if os.environ.get("USAGE_WIDGET_CODEX_LIVE", "1") == "0":
+        return None, None
+    codex = codex or find_codex()
+    if not codex:
+        return None, None
+    try:
+        # launchd starts with a bare PATH, and the npm-installed codex is a node script ("#!/usr/bin/env node"):
+        # put codex's own folder and the usual install places first so node is found.
+        env = dict(os.environ)
+        env["PATH"] = os.pathsep.join([os.path.dirname(codex), "/opt/homebrew/bin", "/usr/local/bin",
+                                       os.path.expanduser("~/.local/bin"), env.get("PATH") or "/usr/bin:/bin"])
+        p = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, env=env)
+    except OSError:
+        return None, None
+    end = time.time() + timeout
+    try:
+        def send(o):
+            p.stdin.write(json.dumps(o) + "\n")
+            p.stdin.flush()
+
+        def recv(want):
+            while time.time() < end:
+                r, _, _ = select.select([p.stdout], [], [], max(0.05, min(1, end - time.time())))
+                if not r:
+                    continue
+                line = p.stdout.readline()
+                if not line:
+                    return None
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                if o.get("id") == want:
+                    return o
+            return None
+        send({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "claude-usage-widget", "version": "1"}}})
+        if not recv(1):
+            return None, None
+        send({"method": "initialized"})
+        send({"id": 2, "method": "account/rateLimits/read"})
+        res = (recv(2) or {}).get("result") or {}
+    except (OSError, ValueError):
+        return None, None
+    finally:
+        try:
+            p.kill()
+            p.wait(timeout=5)
+        except Exception:
+            pass
+    r = (res.get("rateLimitsByLimitId") or {}).get("codex") or res.get("rateLimits")
+    if not isinstance(r, dict):
+        return None, None
+    slot = {}
+    for name, x in (("five_hour", r.get("primary")), ("weekly", r.get("secondary"))):
+        if isinstance(x, dict) and x.get("usedPercent") is not None:
+            wm = x.get("windowDurationMins")
+            key = "five_hour" if isinstance(wm, (int, float)) and wm <= 1440 else "weekly" if isinstance(wm, (int, float)) else name
+            slot[key] = {"used_percent": x["usedPercent"], "window_minutes": wm, "resets_at": x.get("resetsAt")}
+    if not slot:
+        return None, None
+    credits = [c for c in ((res.get("rateLimitResetCredits") or {}).get("credits") or [])
+               if isinstance(c, dict) and c.get("status") == "available"]
+    # Only the count and expiry dates leave: no credit ids or text.
+    cr = {"available": len(credits), "expires": sorted(datetime.datetime.fromtimestamp(c["expiresAt"], datetime.timezone.utc)
+                                                       .isoformat(timespec="seconds") for c in credits if c.get("expiresAt"))}
+    return [time.time(), slot.get("five_hour"), slot.get("weekly")], cr
+
+
 # ---- prices ----
 def parse_openai_prices(md):
     """The Standard table of the pricing page -> ({model: {"in","out","cached","w30","long": {...} or None}}, long threshold).
@@ -332,7 +417,7 @@ def tail_messages(path, n=12, cap=1200, report_cap=4000):
     return {"source": "codex", "messages": short, "handoff": {"you": [dict(m, text=m["text"][:2000]) for m in yours], "report": report}}
 
 
-def collect(now, root=None, cache_path=None, price_cache=None, fetch_prices=True, budget_s=90):
+def collect(now, root=None, cache_path=None, price_cache=None, fetch_prices=True, budget_s=90, live_limits=True):
     """The "codex" block of claude-usage.json, or None when there are no Codex sessions."""
     here = os.path.dirname(os.path.abspath(__file__))
     root = root or os.path.expanduser("~/.codex/sessions")
@@ -340,6 +425,9 @@ def collect(now, root=None, cache_path=None, price_cache=None, fetch_prices=True
         return None
     start30 = (now - datetime.timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
     records, rl, info, live = scan(root, cache_path or os.path.join(here, "codex-cache.json"), start30, budget_s)
+    live_rl, credits = official_limits() if live_limits else (None, None)
+    limits_source = "official" if live_rl else "logs"
+    rl = live_rl or rl
     if not records and not rl:
         return None
     prices, threshold, meta = load_openai_prices(price_cache or os.path.join(here, "openai-prices.json"), now, fetch_prices)
@@ -389,5 +477,8 @@ def collect(now, root=None, cache_path=None, price_cache=None, fetch_prices=True
            "sessions": sessions(live, now)}
     if rl:
         out["limits"] = {"as_of": datetime.datetime.fromtimestamp(rl[0], datetime.timezone.utc).isoformat(timespec="seconds"),
-                         "five_hour": limit_json(rl[1], now.timestamp()), "weekly": limit_json(rl[2], now.timestamp())}
+                         "five_hour": limit_json(rl[1], now.timestamp()), "weekly": limit_json(rl[2], now.timestamp()),
+                         "source": limits_source}
+        if credits is not None:
+            out["limits"]["reset_credits"] = credits
     return out

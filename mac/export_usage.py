@@ -336,7 +336,7 @@ def plan_limits():
                            timeout=90, cwd=os.path.expanduser("~/.claude/token-usage"))
     except (OSError, subprocess.TimeoutExpired) as e:
         print("plan_limits:", e, file=sys.stderr)
-        return []
+        return recent_limits() or desktop_limits()
     out = []
     for line in r.stdout.splitlines():
         m = re.match(r"\s*Current (session|week \(([^)]+)\)): (\d+)% used(?: · resets (.+?)(?: \(([^)]+)\))?)?\s*$", line)
@@ -363,10 +363,40 @@ def plan_limits():
         out.append({"label": label, "percent": int(m.group(3)), "resets": resets, "resets_text": m.group(4),
                     "source": "cli", "at": now.isoformat(timespec="minutes")})
     if not out:
-        print("plan_limits: no limits in /usage output (exit %s), using Claude Desktop's last sample" % r.returncode,
-              file=sys.stderr)
-        out = desktop_limits()
+        print("plan_limits: no limits in /usage output (exit %s), using the last good reading or Claude Desktop's sample"
+              % r.returncode, file=sys.stderr)
+        return recent_limits() or desktop_limits()
+    try:  # a local copy (not on iCloud Drive) for the next run to fall back on
+        with open(LIMITS_CACHE + ".tmp", "w") as f:
+            json.dump(out, f)
+        os.replace(LIMITS_CACHE + ".tmp", LIMITS_CACHE)
+    except OSError:
+        pass
     return out
+
+
+LIMITS_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "limits-cache.json")
+RECENT_S = 1800
+
+
+def recent_limits():
+    """When /usage fails once, the last /usage reading is far closer to the truth than Desktop's sample, which is only
+    saved when its usage card is shown and can be many hours old. Used while it is under 30 minutes old and its
+    window has not reset; it keeps source "cli" and its own "at"."""
+    try:
+        with open(LIMITS_CACHE) as f:
+            last = json.load(f)
+        out = []
+        for x in last:
+            at = datetime.datetime.fromisoformat(x["at"])
+            if (now - at).total_seconds() > RECENT_S:
+                return []
+            if x.get("resets") and datetime.datetime.fromisoformat(x["resets"]) <= now:
+                continue  # that window has reset since: its percentage is no longer true
+            out.append(x)
+        return out
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
 
 
 def desktop_limits():
@@ -376,10 +406,14 @@ def desktop_limits():
             last = (json.load(f).get("samples") or [])[-1]
     except (OSError, ValueError, IndexError):
         return []
-    at = datetime.datetime.fromtimestamp(last["t"] / 1000).astimezone().isoformat(timespec="minutes")
+    t = datetime.datetime.fromtimestamp(last["t"] / 1000).astimezone()
+    at = t.isoformat(timespec="minutes")
     u = last.get("u") or {}
+    age = (now - t).total_seconds()
+    # A 5-hour figure older than 5 hours (or a weekly one older than a week) belongs to a window that has
+    # certainly reset since, so it would only mislead (for example an old 100%): leave it out.
     return [{"label": label, "percent": int(u[key]), "resets": None, "resets_text": None, "source": "desktop", "at": at}
-            for key, label in (("fh", "5 小時"), ("sd", "每週")) if key in u]
+            for key, label, life in (("fh", "5 小時", 5 * 3600), ("sd", "每週", 7 * 86400)) if key in u and age < life]
 
 
 def read_heartbeat():
