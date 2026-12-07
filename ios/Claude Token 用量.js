@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.07.1";
+const VERSION = "2026.12.07.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -672,7 +672,7 @@ function usagePage(w, d, family) {
       label(r, five.label + " ", 9, C.dim);
       label(r, limitPct(five) + "%", 9, limitColor(limitPct(five)), "bold");
       r.addSpacer(gap(5));
-      addImg(r, progress(80, limitPct(five), limitColor(limitPct(five)), 5), 80, 5);
+      addImg(r, progress(Math.max(24, Math.min(80, smallWidth() - 66)), limitPct(five), limitColor(limitPct(five)), 5), Math.max(24, Math.min(80, smallWidth() - 66)), 5);
     }
     return;
   }
@@ -687,16 +687,28 @@ function usagePage(w, d, family) {
   if (family === "medium") {
     w.addSpacer(gap(6));
     // iPad mini's medium is only 120 pt tall: the three numbers and the limits line, no chart.
-    if (!shortMedium()) dailyChart(w, d, "actual", C.actual, cw, 26);
+    if (!shortMedium()) dailyChart(w, d, "actual", C.actual, cw, hasCodex(d) ? 14 : 26);
     w.addSpacer(gap(3));
     limitsLine(w, d, 10);
+    if (hasCodex(d) && !shortMedium()) {
+      w.addSpacer(gap(2));
+      label(w, "Codex 今日 " + fmt(d.codex.tokens.today.actual) + "・30 天 " + fmt(d.codex.tokens.last30.actual) + " tokens", 10, C.cache);
+    }
     w.addSpacer();
     return;
   }
-  w.addSpacer(gap(16));
+  const cxd = hasCodex(d) && (d.codex.daily_actual || []).length ? d.codex.daily_actual : null;
+  w.addSpacer(gap(cxd ? 10 : 16));
   label(w, "每日實際使用", 12, C.dim, "bold");
   w.addSpacer(gap(6));
-  dailyChart(w, d, "actual", C.actual, cw, shortLarge() ? 72 : 92);
+  dailyChart(w, d, "actual", C.actual, cw, cxd ? (shortLarge() ? 30 : 40) : shortLarge() ? 72 : 92);
+  if (cxd) {
+    // Codex's own daily tokens (input minus cache, plus output): a second series under Claude's.
+    w.addSpacer(gap(6));
+    label(w, "Codex 每日 tokens", 12, C.cache, "bold");
+    w.addSpacer(gap(4));
+    addImg(w, bars(cxd.map(x => x[1]), C.cache, cw, shortLarge() ? 24 : 34), cw, shortLarge() ? 24 : 34);
+  }
   w.addSpacer();
   mainLimits(d).forEach((x, i) => { if (i) w.addSpacer(gap(12)); limitRow(w, x, cw); });
 }
@@ -1050,7 +1062,8 @@ function limitsPage(w, d, family) {
     w.addSpacer(gap(6));
     const r = w.addStack();
     // Two rings side by side must fit the small widget (iPad mini's is only 120 pt wide).
-    const rs0 = Math.min(64, Math.floor((smallWidth() - 8) / 2));
+    const cxS = hasCodex(d) && codexLimit(d, "five_hour");
+    const rs0 = Math.min(cxS ? 44 : 64, Math.floor((smallWidth() - 8) / 2));
     main.slice(0, 2).forEach((x, i) => {
       if (i) r.addSpacer();
       const s = r.addStack();
@@ -1061,6 +1074,14 @@ function limitsPage(w, d, family) {
       label(s, x.label, 10, C.text, "bold");
     });
     w.addSpacer();
+    if (cxS) {
+      // Codex's two limits with reset times take two lines; Claude's two reset lines fold into one.
+      label(w, [main[0] && "5h " + resetText(main[0], true).replace("後重置", ""), main[1] && "週 " + resetText(main[1], true)].filter(Boolean).join("・"), 9, C.dim);
+      const f = codexLimit(d, "five_hour"), k = codexLimit(d, "weekly");
+      label(w, "Codex 5h " + codexPct(f) + (codexReset(f) ? " " + codexReset(f).replace("後重置", "") : ""), 9, codexPctColor(f), "bold");
+      label(w, "Codex 週 " + codexPct(k) + (codexReset(k) ? " " + codexReset(k) : ""), 9, codexPctColor(k), "bold");
+      return;
+    }
     if (main[0]) label(w, main[0].label + "：" + resetText(main[0], true), 9, C.dim);
     if (main[1]) label(w, main[1].label + "：" + resetText(main[1], true), 9, C.dim);
     return;
@@ -1068,7 +1089,8 @@ function limitsPage(w, d, family) {
   const cw = contentWidth();
   header(w, d, "Claude 方案額度");
   w.addSpacer(gap(family === "large" ? 10 : 6));
-  const size = Math.round((family === "large" ? 76 : 62) * FONT_K);
+  const cx = hasCodex(d) && (codexLimit(d, "five_hour") || codexLimit(d, "weekly"));
+  const size = Math.round((family === "large" ? (cx ? 60 : 76) : (cx ? 50 : 62)) * FONT_K);
   const half = Math.floor((cw - 8) / 2);
   const r = w.addStack();
   r.spacing = 8;
@@ -1103,8 +1125,9 @@ function limitsPage(w, d, family) {
     } else if (x.at) label(t, shortTime(x.at), S(9, 11), C.dim);
   });
   const extra = list.filter(x => x.label.startsWith("每週 "));
-  w.addSpacer(gap(family === "large" ? 18 : 6));
+  w.addSpacer(gap(family === "large" ? (cx ? 8 : 18) : 6));
   if (family === "medium") {
+    if (cx) { codexLimitLine(w, d, 9); w.addSpacer(gap(3)); }
     heartbeatLine(w, d, 9, false);
     w.addSpacer();
     return;
@@ -1115,9 +1138,14 @@ function limitsPage(w, d, family) {
     const pr = w.addStack();
     pr.spacing = 8;
     paces.forEach(([x, p]) => paceTile(pr, x, p, x.label === "5 小時" ? 5 : 168, tw));
-    w.addSpacer(gap(16));
+    w.addSpacer(gap(cx ? 8 : 16));
   }
-  extra.forEach(x => { limitRow(w, x, cw); });
+  if (cx) {
+    const f = codexLimit(d, "five_hour"), k = codexLimit(d, "weekly");
+    if (f) codexLimitRow(w, f, "Codex 5 小時", cw, 12);
+    if (f && k) w.addSpacer(gap(6));
+    if (k) codexLimitRow(w, k, "Codex 每週", cw, 12);
+  } else extra.forEach(x => { limitRow(w, x, cw); });
   w.addSpacer();
   if (list[0].source === "desktop") label(w, "Claude Code 沒回應，暫時用 Desktop 最後一筆紀錄", 11, C.warn);
   else heartbeatLine(w, d, 11, true);
@@ -1263,7 +1291,10 @@ function lockPage(w, d, family) {
     if (week) parts.push("週 " + limitPct(week) + "%");
     if (c.waiting) parts.push("等你 " + c.waiting);
     else if (c.running) parts.push("跑 " + c.running + (c.bgTasks ? "・背景 " + c.bgTasks : ""));
-    if (hasCodex(d)) parts.push("Cx " + codexPct(codexLimit(d, "five_hour")) + "/" + codexPct(codexLimit(d, "weekly")));
+    if (hasCodex(d)) {
+      const f = codexLimit(d, "five_hour"), k = codexLimit(d, "weekly");
+      parts.push("Cx " + (f && k && f.expired && k.expired ? "已重置" : [f, k].map(x => !x ? "—" : x.expired ? "重置" : x.percent + "%").join("/")));
+    }
     label(w, "✻ " + (parts.length ? parts.join("・") : fmt(d.today.actual) + " token"), 12, white);
     return;
   }
@@ -1308,7 +1339,7 @@ function lockPage(w, d, family) {
   }
   if (hasCodex(d)) {
     // Codex's two limits come first on the lock screen: Claude's progress bar gives way to a Codex line.
-    const f5 = codexLimit(d, "five_hour"), wk = codexLimit(d, "weekly"), cs = x => codexReset(x).replace("重置", "").replace(" 小時", "時");
+    const f5 = codexLimit(d, "five_hour"), wk = codexLimit(d, "weekly"), cs = x => codexReset(x).replace("後重置", "").replace(" 小時", "時");
     label(w, "Codex 5h " + codexPct(f5) + (cs(f5) ? " " + cs(f5) : "") + "・週 " + codexPct(wk) + (cs(wk) ? " " + cs(wk) : ""), 10, white, "bold");
     w.addSpacer(gap(2));
   }
@@ -1441,11 +1472,14 @@ function speedPage(w, d, family) {
     w.addSpacer(gap(6));
   }
   const n = family === "large" ? 5 : shortMedium() ? 3 : 4, rh = family === "large" ? 22 : 21;
-  const list = sp.slice(0, n).map(x => [modelName(x[0]), x[3]]);
-  addImg(w, rankBars(list, cw, rh, family === "large" ? 96 : 90, v => Math.round(v) + "", family === "large" ? 12 : 11), cw, rh * list.length);
-  if (family === "medium") { w.addSpacer(); label(w, "中位數・近 30 天・tok/s", 9, C.dim); return; }
+  // Codex models share the bars: its speed counts the wait for the first token (end to end), Claude's does not.
+  const cxs = codexModelList(d, family === "large" ? 2 : shortMedium() ? 1 : 2, m => m.speed ? m.speed.p50 : null);
+  const list = sp.slice(0, n - cxs.length).map(x => [modelName(x[0]), x[3]]).concat(cxs);
+  addImg(w, rankBars(list, cw, rh, cxs.length ? (family === "large" ? 104 : 98) : family === "large" ? 96 : 90, v => Math.round(v) + "", family === "large" ? 12 : 11), cw, rh * list.length);
+  if (family === "medium") { w.addSpacer(); label(w, cxs.length ? "中位數・tok/s；Codex 含等待" : "中位數・近 30 天・tok/s", 9, C.dim); return; }
   w.addSpacer();
-  sp.slice(0, 2).forEach(x => {
+  if (cxs.length) { label(w, "Codex 的速度含等待（Claude 為生成速度），不能直接比較", 10, C.cache); w.addSpacer(gap(3)); }
+  sp.slice(0, cxs.length ? 1 : 2).forEach(x => {
     label(w, modelName(x[0]) + "　思考 " + tps(x[5]) + "・工具輸入 " + tps(x[6]) + "・含等待 " + tps(x[2]) + " tok/s", 11, C.dim);
     w.addSpacer(gap(3));
   });
@@ -1489,7 +1523,10 @@ function costPage(w, d, family) {
     w.addSpacer(gap(6));
     addImg(w, labeledBars(vals, C.actual, cw, shortMedium() ? 16 : 26, ticks), cw, shortMedium() ? 28 : 38);
     w.addSpacer(gap(3));
-    if (!shortMedium()) label(w, priceNote + "；訂閱方案每月 $" + plan + "，不按 token 計費", 9, C.dim);
+    if (!shortMedium()) {
+      const cc = hasCodex(d) ? codexCost(d, "last30") : "";
+      label(w, cc ? "Codex 估價 今日 " + codexCost(d, "today") + "・30 天 " + cc + "（若以 API 計）" : priceNote + "；訂閱方案每月 $" + plan + "，不按 token 計費", 9, cc ? C.cache : C.dim);
+    }
     w.addSpacer();
     return;
   }
@@ -1500,10 +1537,11 @@ function costPage(w, d, family) {
   w.addSpacer(gap(8));
   label(w, "各模型（近 30 天）", 12, C.dim, "bold");
   w.addSpacer(gap(5));
-  const ml = (c.models || []).slice(0, 3).map(([m, v]) => [modelName(m), v]);
-  if (ml.length) addImg(w, rankBars(ml, cw, 17, 96, usd, 12), cw, 17 * ml.length);
-  // A short large widget (iPad, Mac) has no room for the months as well.
-  if (shortLarge()) { w.addSpacer(); return; }
+  const cxm = codexModelList(d, shortLarge() ? 1 : 2, m => m.priced && d.codex.price_source !== "none" ? m.cost.last30 : null);
+  const ml = (c.models || []).slice(0, 3).map(([m, v]) => [modelName(m), v]).concat(cxm);
+  if (ml.length) addImg(w, rankBars(ml, cw, 17, cxm.length ? 104 : 96, usd, 12), cw, 17 * ml.length);
+  // A short large widget (iPad, Mac), or one with Codex models listed, has no room for the months as well.
+  if (shortLarge() || cxm.length) { if (cxm.length) { w.addSpacer(gap(3)); label(w, "Codex 為若以 API 計價的估算", 9, C.dim); } w.addSpacer(); return; }
   w.addSpacer(gap(8));
   label(w, "各月份（有紀錄的天數）", 12, C.dim, "bold");
   w.addSpacer(gap(5));
@@ -2098,7 +2136,8 @@ function recordRow(w, x, width, big) {
   r.url = recordURL(x.id);
   const top = r.addStack();
   top.centerAlignContent();
-  const t = label(top, x.title, big ? 13 : 11, C.text, "bold");
+  // A long title is cut here, not by the size beside it: 「200 MB」 must always show.
+  const t = label(top, x.title.length > (big ? 20 : 16) ? x.title.slice(0, big ? 19 : 15) + "…" : x.title, big ? 13 : 11, C.text, "bold");
   t.minimumScaleFactor = 0.9;
   top.addSpacer();
   label(top, mbText(x.mb), big ? 12 : 10, sizeColor(x.mb), "bold");
@@ -2269,7 +2308,7 @@ async function pickRecord(data) {
 // d.codex 由 Mac 的 codex_usage.py 寫入（只有計數）；沒有 Codex 資料時所有區塊都不畫，Claude 顯示不變。
 // 費用是「若以 API 牌價計」的估算：用 ChatGPT 方案時 Codex 並不按 token 計費。沒有牌價的模型不編數字。
 function hasCodex(d) { return !!(d && d.codex && d.codex.tokens && d.codex.tokens.last30); }
-function codexModelName(m) { return String(m).replace(/^gpt-/, "").replace("-", " "); }
+function codexModelName(m) { const n = String(m).replace(/^gpt-/, "").replace("-", " "); return n.length > 16 ? n.slice(0, 15) + "…" : n; }
 function codexLimit(d, key) {
   const x = d.codex && d.codex.limits && d.codex.limits[key];
   if (!x) return null;
@@ -2299,52 +2338,35 @@ function codexCost(d, win) {
   if (c.price_source === "none" || (c.unpriced_models || []).length >= (c.models || []).length) return "";
   return codexMoney(c.cost_usd[win] || 0) + ((c.unpriced_models || []).length ? "＊" : "");
 }
-// A strip under any page. The two limits (5 hours, weekly) with their reset times come first; tokens, speed and
-// cost follow when there is room. Small and medium: two lines; large: a card.
-function codexStrip(w, d, family) {
-  if (!hasCodex(d)) return;
-  const five = codexLimit(d, "five_hour"), week = codexLimit(d, "weekly"), t = d.codex.tokens, main = codexMain(d);
-  const cost = codexCost(d, "today"), cost30 = codexCost(d, "last30");
-  const rs = x => codexReset(x);
-  if (family === "small" || family === "medium") {
-    w.addSpacer(gap(3));
-    const r = w.addStack();
-    r.centerAlignContent();
-    label(r, "Codex ", 9, C.cache, "bold");
-    label(r, "5h " + codexPct(five), 9, codexPctColor(five), "bold");
-    if (family === "medium" && rs(five)) label(r, "（" + rs(five) + "）", 9, C.dim);
-    label(r, "・週 ", 9, C.dim);
-    label(r, codexPct(week), 9, codexPctColor(week), "bold");
-    if (family === "medium" && rs(week)) label(r, "（" + rs(week) + "）", 9, C.dim);
-    const r2 = w.addStack();
-    const parts = [];
-    if (family === "small") { const a = [rs(five).replace("重置", ""), rs(week)].filter(Boolean); if (a.length) parts.push(a.join("／")); }
-    else {
-      parts.push("今日 " + fmt(t.today.actual));
-      if (main && main.speed) parts.push(codexSpeedText(main));
-      if (cost) parts.push(cost + (cost30 ? "／30天 " + cost30 : ""));
-    }
-    if (parts.length) label(r2, parts.join("・"), 9, C.dim);
-    return;
-  }
-  w.addSpacer(gap(6));
-  const c = card(w, contentWidth());
-  const h = c.addStack();
+// Codex pieces that sit inside a page's own layout (額度, 用量, 費用, 速度): never a footer on every page.
+// One Codex limit as a bar row: name, %, relative reset time, bar.
+function codexLimitRow(w, x, name, width, size) {
+  const h = w.addStack();
   h.centerAlignContent();
-  label(h, "Codex", 11, C.cache, "bold");
+  label(h, name, size, C.cache, "bold");
   h.addSpacer(gap(6));
-  label(h, "5 小時 " + codexPct(five), 11, codexPctColor(five), "bold");
-  if (five && !five.expired) { h.addSpacer(gap(5)); addImg(h, progress(50, five.percent, limitColor(five.percent), 5), 50, 5); }
+  label(h, codexPct(x), size, codexPctColor(x), "bold");
   h.addSpacer();
-  label(h, "每週 " + codexPct(week), 11, codexPctColor(week), "bold");
-  if (week && !week.expired) { h.addSpacer(gap(5)); addImg(h, progress(50, week.percent, limitColor(week.percent), 5), 50, 5); }
-  const rl = [rs(five), rs(week)].filter(Boolean);
-  if (rl.length) { c.addSpacer(gap(2)); label(c, (rs(five) ? "5 小時：" + rs(five) : "") + (rs(five) && rs(week) ? "　" : "") + (rs(week) ? "每週：" + rs(week) : ""), 10, C.dim); }
-  c.addSpacer(gap(2));
-  const bits = ["今日 " + fmt(t.today.actual)];
-  if (main && main.speed) bits.push(codexModelName(main.model) + " " + codexSpeedText(main));
-  if (cost) bits.push("今日 " + cost + "・30 天 " + (cost30 || "—") + "（API 估算）");
-  label(c, bits.join("・"), 10, C.dim);
+  label(h, codexReset(x), size - 2, C.dim);
+  w.addSpacer(gap(2));
+  addImg(w, progress(width, x && !x.expired ? x.percent : 0, codexPctColor(x), 5), width, 5);
+}
+// Both Codex limits on one line: 「Codex 5h 9%（4 小時後重置）・週 1%（5 天後重置）」.
+function codexLimitLine(w, d, size) {
+  const f = codexLimit(d, "five_hour"), k = codexLimit(d, "weekly");
+  const r = w.addStack();
+  r.centerAlignContent();
+  label(r, "Codex 5h ", size, C.cache, "bold");
+  label(r, codexPct(f), size, codexPctColor(f), "bold");
+  if (codexReset(f)) label(r, "（" + codexReset(f) + "）", size, C.dim);
+  label(r, "・週 ", size, C.dim);
+  label(r, codexPct(k), size, codexPctColor(k), "bold");
+  if (codexReset(k)) label(r, "（" + codexReset(k) + "）", size, C.dim);
+}
+// Codex models as [name, value] list entries for the ranked bars.
+function codexShortName(m) { const n = String(m).replace(/^gpt-/, "").replace("-", " "); return "Codex " + (n.length > 10 ? n.slice(0, 9) + "…" : n); }  // the bar charts clip names at a fixed column
+function codexModelList(d, n, valueOf) {
+  return hasCodex(d) ? (d.codex.models || []).map(m => [codexShortName(m.model), valueOf(m)]).filter(x => x[1] !== null && x[1] !== undefined && x[1] > 0).slice(0, n) : [];
 }
 
 function codexRow(parent, cells, widths, size, color, weight) {
@@ -2359,7 +2381,7 @@ function codexRow(parent, cells, widths, size, color, weight) {
   return r;
 }
 function codexPage(w, d, family) {
-  if (!hasCodex(d)) return oldData(w, "Codex", d, "還沒有 Codex 資料（Mac 上沒有 ~/.codex/sessions，或這份資料早於這一頁）");
+  if (!hasCodex(d)) return oldData(w, "Codex", d, "還沒有 Codex 資料");
   const c = d.codex, t = c.tokens, five = codexLimit(d, "five_hour"), week = codexLimit(d, "weekly"), main = codexMain(d);
   const cost = codexCost(d, "today"), cost30 = codexCost(d, "last30");
   const pc = codexPct;
@@ -2403,8 +2425,7 @@ function codexPage(w, d, family) {
     addImg(w, labeledBars(vals, C.cache, cw, 26, [[0, md(da[0][0])], [Math.floor(n / 2), md(da[Math.floor(n / 2)][0])], [n - 1, md(da[n - 1][0])]], n - 1), cw, 38);
   }
   w.addSpacer();
-  const note = (cost ? "今日 " + cost + "・30 天 " + (cost30 || "—") + "。" : "") + "費用為若以 API 牌價計的估算";
-  label(w, family === "large" && !shortLarge() ? note + "（用 ChatGPT 方案不按 token 計費）" : note, 9, C.dim);
+  label(w, cost ? "今日 " + cost + "・30 天 " + (cost30 || "—") + "（API 估算）" : "沒有牌價可估費用", 9, C.dim);
 }
 // App: one row per model (tokens, speed, estimate), plus where the numbers come from.
 async function codexDetail(d) {
@@ -2533,7 +2554,6 @@ function build(page, data, family) {
     lockPage(w, data, family);  // lock screen: one design for every parameter
   } else {
     page(w, data, family);
-    if (page !== codexPage) codexStrip(w, data, family);
     if (hasUpdate() && family !== "small") {
       w.addSpacer(gap(2));
       const u = w.addStack();

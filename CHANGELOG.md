@@ -1,5 +1,12 @@
 # 更新紀錄
 
+## 2026.12.07.2
+
+（修正 .1 的版面：.1 在每頁底部加同一塊 Codex，實機上用量、趣味、費用、洞察頁標題被擠出上緣、底列被截。）
+
+- **小工具**：新頁面「Codex」；其他頁面不再加同一塊 Codex，而是只放與該頁對應的內容、嵌在該頁版面裡：額度頁（圓環旁的 Codex 5 小時與每週長條，含重置時間）、用量頁（Codex 每日 tokens 第二條長條）、費用頁（Codex 模型併入各模型估價）、速度頁（Codex 模型併入速度長條，註明「含等待」）、紀錄頁（Codex session 列）。統計、洞察等沒有對應資料的頁面不加任何東西。鎖定畫面單行與長方形都有 Codex 兩個額度，圓形在沒有 session 等你時顯示 Codex 5 小時；Siri 摘要多一句 Codex。額度已過重置時間時顯示「已重置」，不顯示舊百分比。
+- **版面稽核**：`tools/preview/audit.html` 用最壞情況樣本（`make_stress.py` 產生：Codex 100%／重置／超大數字、很長的模型名稱，加最長的 Claude 資料）檢查 5 台裝置 × 全部頁面 × 小中大與三種鎖定畫面，程式判斷文字或圖片超出小工具、超出所在區塊、互相重疊、或帶有額度／重置／費用的文字被截斷；預覽器也改成不讓堆疊自行壓縮、多行文字在可用寬度內換行，並用 iPhone 實機回報校準（舊的共用 Codex 區塊會在 用量、趣味、洞察、費用 頁判失敗，額度與速度頁通過）。順手修掉紀錄頁超長標題擠掉「200 MB」、用量小尺寸進度條過寬。
+
 ## 2026.12.07.1
 
 - **加入 Codex（OpenAI）**：Mac 端新增 `mac/codex_usage.py`（`install.sh` 會一起裝），讀 `~/.codex/sessions/**/rollout-*.jsonl(.zst)`，只輸出計數；沒有 Codex 資料時一切照舊。
@@ -7,7 +14,6 @@
   - 今日／7 日／30 日 tokens、各模型速度（輸出 tokens ÷ 回應耗時，p50 與樣本數，`speed_method` 寫在匯出裡）、費用估算。
   - 費用照 OpenAI 官方牌價頁（`developers.openai.com/api/docs/pricing.md` 的 Standard 表，每天讀一次、失敗沿用上次，`price_source` 標 official／cache／none）；牌價表沒有的模型標「未定價」，不編數字。這是「若以 API 計價」的估算，用 ChatGPT 方案時 Codex 不按 token 計費。
   - 增量讀檔：每個檔以 mtime 與大小快取在 `codex-cache.json`，每 5 分鐘只解壓新檔或改過的檔。
-- **小工具**：新頁面「Codex」；其他每一頁（小／中／大）底部多一小塊 Codex（5 小時與每週百分比與重置時間在最前面，其次今日 tokens、速度、費用）；鎖定畫面單行與長方形都有 Codex 兩個額度，圓形在沒有 session 等你時顯示 Codex 5 小時；Siri 摘要多一句 Codex。
 - **紀錄頁與備份**：紀錄頁多列 Codex session（以模型命名、不含標題與資料夾，沒有 200 MB 警告）；點進去可複製 Codex 接手提示；「同步對話文字」開啟時也備份最新 8 個 Codex session 的最後 12 則文字。額度重置與 5 小時用量過門檻的通知也涵蓋 Codex。
 - `session-transcript` skill 新增 `codex-list`、`codex-read`；`doctor.sh` 檢查 Codex 紀錄與 `compression.zstd`。
 - 盤點每一項功能的 Claude／Codex 支援與不適用原因：[docs/codex-support.md](docs/codex-support.md)。測試：`/opt/homebrew/bin/python3 tools/test_codex_usage.py`。

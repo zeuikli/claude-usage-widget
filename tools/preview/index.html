@@ -8,7 +8,8 @@
   .cap { color: #fff; font-size: 11px; }
   .widget { border-radius: 22px; overflow: hidden; position: relative; box-sizing: border-box; display: flex; flex-direction: column; }
   .widget.over { outline: 3px solid #ff2d55; }
-  .stack { display: flex; min-width: 0; min-height: 0; box-sizing: border-box; }
+  /* max-width: a stack inside a stack is offered at most its parent's width (WidgetKit); texts then truncate instead of widening it. */
+  .stack { display: flex; min-width: 0; min-height: 0; box-sizing: border-box; max-width: 100%; }
   .h { flex-direction: row; align-items: flex-start; }
   .h.center { align-items: center; }
   .v { flex-direction: column; align-items: flex-start; }
@@ -16,6 +17,8 @@
   /* Only a row that has a flexible spacer lets its text give way (truncate), as WidgetKit does. */
   .h:has(> .flex) > .t { flex-shrink: 1; }
   .t.wrap { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; }
+  /* A multi-line text wraps inside the room it is given instead of pushing its row wider. */
+  .h > .t.wrap { flex-shrink: 1; }
   .flex { flex: 1 1 0; min-width: 0; min-height: 0; }
   img { flex-shrink: 0; display: block; }
 </style>
@@ -26,6 +29,12 @@
 // the smallest the script plans for, so a layout that fits here fits there.
 const DEVICES = {
   iphone: { screen: [402, 874], small: [169, 169], medium: [360, 169], large: [360, 359] },
+  // Smallest and biggest iPhones (Apple HIG widget sizes): SE (3rd gen) 375x667, 13 mini 375x812, Pro Max 430x932.
+  // acc = lock screen [circular, rectangular, inline] approximations (the smaller phones have smaller accessories).
+  iphonese: { screen: [375, 667], small: [148, 148], medium: [321, 148], large: [321, 324], acc: [[68, 68], [157, 72], [227, 26]] },
+  iphonemini: { screen: [375, 812], small: [155, 155], medium: [329, 155], large: [329, 345], acc: [[68, 68], [157, 72], [227, 26]] },
+  iphonepromax: { screen: [430, 932], small: [170, 170], medium: [364, 170], large: [364, 382], acc: [[76, 76], [172, 76], [240, 26]] },
+  iphonepro: { screen: [402, 874], small: [169, 169], medium: [360, 169], large: [360, 359] },
   iphone15: { screen: [393, 852], small: [158, 158], medium: [338, 158], large: [338, 354] },
   ipad11: { screen: [834, 1194], pad: true, small: [136, 136], medium: [300, 136], large: [300, 300], extraLarge: [628, 300] },
   ipadmini: { screen: [744, 1133], pad: true, small: [120, 120], medium: [260, 120], large: [260, 260], extraLarge: [540, 260] },
@@ -34,7 +43,8 @@ const DEVICES = {
 const DEV = DEVICES[new URLSearchParams(location.search).get("device")] || DEVICES.iphone;
 const SIZES = { small: DEV.small, medium: DEV.medium, large: DEV.large, extraLarge: DEV.extraLarge || DEV.large,
   // Lock screen (iPhone 402 pt): approximate.
-  accessoryCircular: [72, 72], accessoryRectangular: [172, 76], accessoryInline: [240, 26] };  // measured on the iPhone (402 pt wide)
+  accessoryCircular: (DEV.acc || [[72, 72], [172, 76], [240, 26]])[0], accessoryRectangular: (DEV.acc || [[72, 72], [172, 76], [240, 26]])[1],
+  accessoryInline: (DEV.acc || [[72, 72], [172, 76], [240, 26]])[2] };  // measured on the iPhone (402 pt wide)
 const hex = (h, a) => { h = h.replace("#", ""); const n = parseInt(h, 16);
   return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a ?? 1})`; };
 class Color { constructor(h, a) { this.css = hex(h, a); } static dynamic(l) { return l; }
@@ -149,8 +159,10 @@ function shrink(root) {
     while (need() > t.clientWidth + 1 && s > base * min) { s -= 0.25; t.style.fontSize = s + "px"; } });
 }
 
-const src = await (await fetch("w.js?" + Date.now())).text();
-const data = await (await fetch(new URLSearchParams(location.search).get("data") || "claude-usage.json")).text();
+const src = await (await fetch((new URLSearchParams(location.search).get("js") || "w.js") + "?" + Date.now())).text();
+// A fixture may write "@+4h", "@+6d", "@-1h", "@-1m" for times relative to now.
+const data = (await (await fetch(new URLSearchParams(location.search).get("data") || "claude-usage.json")).text())
+  .replace(/"@([+-]\d+)([mhd])"/g, (_, n, u) => JSON.stringify(new Date(Date.now() + Number(n) * { m: 60e3, h: 3600e3, d: 86400e3 }[u]).toISOString()));
 window.FileManager = { iCloud: () => ({ documentsDirectory: () => "/d", joinPath: (a, b) => a + "/" + b, fileExists: () => true,
     downloadFileFromiCloud: async () => {},
     // &theme=night|warm&transparent=1 previews the settings; anything else reads the usage data.
@@ -226,6 +238,49 @@ for (const p of pages) for (const fam of fams) {
   shrink(inner);
   const kids = [...inner.children].reduce((a, c) => a + c.getBoundingClientRect().height, 0);
   if (!Q.get("shot") && (inner.scrollHeight > H + 1 || kids > H - (w.pad ? w.pad[0] + w.pad[2] : 32) + 1)) { el.classList.add("over"); cap.textContent += "  ⚠ 超出 " + Math.round(Math.max(inner.scrollHeight - H, kids - H + 24)) + "px"; }
+}
+// ?audit=1: check every widget drawn above and leave the findings in window.__audit (see audit.html).
+//   outside  a text or image reaches beyond the widget frame
+//   box      a text or image reaches beyond the stack that holds it (fixed-width cell, tile, card)
+//   trunc    a one-line text is cut with an ellipsis, or a wrapped text is cut at its line limit
+//   overlap  two texts/images cover each other
+async function auditAll() {
+  await document.fonts.ready;
+  document.querySelectorAll(".widget > div").forEach(shrink);
+  const res = [];
+  for (const cell of document.querySelectorAll(".cell")) {
+    const [pg, fam] = cell.querySelector(".cap").textContent.split(" · ");
+    const el = cell.querySelector(".widget"), inner = el.firstChild, issues = [];
+    const fr = (fam.startsWith("accessory") ? inner : el).getBoundingClientRect();
+    const leaves = [...inner.querySelectorAll(".t, img")].filter(x => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    const rects = leaves.map(x => x.getBoundingClientRect());
+    const name = x => x.tagName === "IMG" ? "[圖]" : x.textContent.slice(0, 30);
+    leaves.forEach((x, i) => {
+      const r = rects[i];
+      if (r.left < fr.left - 0.5 || r.right > fr.right + 0.5 || r.top < fr.top - 0.5 || r.bottom > fr.bottom + 0.5) issues.push(["outside", name(x)]);
+      const pr = x.parentElement.getBoundingClientRect();
+      if (x.parentElement !== inner && (r.right > pr.right + 1 || r.bottom > pr.bottom + 1.5)) issues.push(["box", name(x)]);
+      if (x.classList.contains("t")) {
+        if (x.classList.contains("wrap")) { if (x.scrollHeight > x.clientHeight + 1) issues.push(["trunc", name(x)]); }
+        else { const c = x.cloneNode(true);
+          c.style.cssText += ";position:absolute;visibility:hidden;width:max-content;max-width:none;overflow:visible";
+          document.body.appendChild(c); const w = c.getBoundingClientRect().width; c.remove();
+          if (w > x.clientWidth + 1) issues.push(["trunc", name(x)]); }
+      }
+    });
+    for (let i = 0; i < leaves.length; i++) for (let j = i + 1; j < leaves.length; j++) {
+      const a = rects[i], b = rects[j];
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1.5
+        && !leaves[i].contains(leaves[j]) && !leaves[j].contains(leaves[i])) issues.push(["overlap", name(leaves[i]) + " × " + name(leaves[j])]);
+    }
+    res.push({ page: pg, family: fam, issues });
+  }
+  window.__audit = res;
+}
+if (Q.get("audit")) {
+  // Stacks may not squeeze themselves: content too tall or too wide then shows as outside/box instead of hiding in a shrunk row.
+  document.head.appendChild(Object.assign(document.createElement("style"), { textContent: ".stack{flex-shrink:0 !important}" }));
+  await auditAll();
 }
 // Fonts can arrive after the first layout; shrink again once they have (WidgetKit's minimumScaleFactor).
 await document.fonts.ready;

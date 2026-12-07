@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>audit</title>
+<pre id="out" style="font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap">running…</pre>
+<script type="module">
+// Layout audit: every page x home-screen size (and the three lock-screen families) on small and large phones and an iPad,
+// with worst-case fixtures (python3 make_stress.py makes them). Open: http://127.0.0.1:8765/audit.html
+// ?quick=1 runs only the stress fixture. A cell FAILS on: text or image outside the widget (outside), outside its own
+// box (box), overlapping (overlap), or a cut-off (…) text that carries a limit %, reset time, tokens, speed or cost (trunc).
+// Cut-off of other labels (a session title) is a WARN: that ellipsis is the designed behaviour for long titles.
+const QQ0 = () => new URLSearchParams(location.search);
+const FIX = QQ0().get("fix") ? QQ0().get("fix").split(",") : new URLSearchParams(location.search).get("quick") ? ["stress"] : ["stress", "stress-expired", "stress-nocodex", "sample"];
+const QQ = new URLSearchParams(location.search);
+const DEVS = QQ.get("dev") ? QQ.get("dev").split(",") : ["iphonese", "iphonemini", "iphonepromax", "ipadmini"];
+const JS = QQ.get("js") || "w.js";
+const PAGES = ",趣味,更多,狀態,寵物,額度,日曆,洞察,速度,費用,背景,時間,流程,紀錄,Codex";
+const CRIT = /Codex|Cx|%|重置|tok\/s|\$|天後|小時後|分後|估|未定價|今日|每週|5h|週 /;
+const run = (fix, dev, extra) => new Promise(res => {
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;left:-9999px;width:1600px;height:3000px";
+  f.src = `index.html?audit=1&js=${JS}&data=${fix}.json&device=${dev}&${extra}`;
+  document.body.appendChild(f);
+  const t0 = Date.now(), tick = () => {
+    if (f.contentDocument && f.contentDocument.title === "done" && f.contentWindow.__audit) { const r = f.contentWindow.__audit; f.remove(); res(r); }
+    else if (Date.now() - t0 > 60000) { f.remove(); res(null); } else setTimeout(tick, 150); };
+  tick();
+});
+const rows = [];
+for (const fix of FIX) for (const dev of DEVS) {
+  const a = (await run(fix, dev, "pages=" + encodeURIComponent(PAGES))) || [];
+  const lock = (await run(fix, dev, "lock=1&pages=")) || [];
+  for (const c of a.concat(lock)) {
+    const bad = c.issues.filter(i => i[0] !== "trunc" || CRIT.test(i[1])), warn = c.issues.filter(i => !bad.includes(i));
+    rows.push({ fix, dev, page: c.family.startsWith("accessory") ? "鎖定畫面" : c.page, fam: c.family, bad, warn });
+  }
+  if (!a.length) rows.push({ fix, dev, page: "(render failed)", fam: "-", bad: [["render", "no result"]], warn: [] });
+}
+const out = [];
+const cnt = x => { const m = {}; x.bad.concat(x.warn).forEach(i => m[i[0]] = (m[i[0]] || 0) + 1); return Object.entries(m).map(([k, v]) => k + "×" + v).join(" "); };
+const base = Object.fromEntries(rows.filter(x => x.fix === "stress-nocodex").map(x => [x.dev + "|" + x.page + "|" + x.fam, x]));
+for (const fix of FIX) {
+  const r = rows.filter(x => x.fix === fix);
+  out.push(`== ${fix}: ${r.length} cells, FAIL ${r.filter(x => x.bad.length).length}, WARN ${r.filter(x => !x.bad.length && x.warn.length).length}`);
+  if (new URLSearchParams(location.search).get("list") === fix || fix === "stress")
+    for (const x of r.filter(x => x.bad.length || x.warn.length)) {
+      const b = base[x.dev + "|" + x.page + "|" + x.fam], codexNew = fix.startsWith("stress") && fix !== "stress-nocodex" && b ? x.bad.length + x.warn.length - b.bad.length - b.warn.length : 0;
+      out.push(`${x.bad.length ? "FAIL" : "warn"} ${x.dev} ${x.page} ${x.fam.replace("accessory", "")}: ${cnt(x)}${b ? " (no-Codex: " + (cnt(b) || "clean") + ")" : ""}${codexNew > 0 ? " NEW+" + codexNew : ""}`);
+    }
+}
+const stress = rows.filter(x => x.fix === "stress");
+const key = x => x.page + "|" + x.fam.replace("accessory", "");
+out.push("", "== matrix (fixture stress): P = pass, W = warn, F = FAIL; columns = device x size (s/m/l; lock: C/R/I)");
+const cols = []; for (const d of DEVS) for (const f of ["small", "medium", "large", "accessoryCircular", "accessoryRectangular", "accessoryInline"]) cols.push([d, f]);
+out.push("page".padEnd(10) + cols.map(([d, f]) => (d.slice(6, 9) + ":" + f.replace("accessory", "").slice(0, 1)).padEnd(6)).join(""));
+for (const p of ["用量", "趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "鎖定畫面"]) {
+  out.push(p.padEnd(10) + cols.map(([d, f]) => { const c = stress.find(x => x.dev === d && x.page === p && x.fam === f);
+    return (c ? (c.bad.length ? "F" : c.warn.length ? "W" : "P") : "-").padEnd(6); }).join(""));
+}
+document.getElementById("out").textContent = out.join("\n");
+window.__summary = out.join("\n");
+document.title = "audit-done FAIL=" + rows.filter(x => x.bad.length && x.fix.startsWith("stress")).length;
+window.__rows = rows;
+</script>
