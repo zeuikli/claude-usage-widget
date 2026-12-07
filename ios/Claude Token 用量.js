@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.07.2";
+const VERSION = "2026.12.08.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1078,8 +1078,8 @@ function limitsPage(w, d, family) {
       // Codex's two limits with reset times take two lines; Claude's two reset lines fold into one.
       label(w, [main[0] && "5h " + resetText(main[0], true).replace("後重置", ""), main[1] && "週 " + resetText(main[1], true)].filter(Boolean).join("・"), 9, C.dim);
       const f = codexLimit(d, "five_hour"), k = codexLimit(d, "weekly");
-      label(w, "Codex 5h " + codexPct(f) + (codexReset(f) ? " " + codexReset(f).replace("後重置", "") : ""), 9, codexPctColor(f), "bold");
-      label(w, "Codex 週 " + codexPct(k) + (codexReset(k) ? " " + codexReset(k) : ""), 9, codexPctColor(k), "bold");
+      label(w, "Codex 5h " + codexPct(f) + (codexReset(f) ? " " + codexReset(f, true) : ""), 9, codexPctColor(f), "bold");
+      label(w, "Codex 週 " + codexPct(k) + (codexReset(k) ? " " + codexReset(k, true) : ""), 9, codexPctColor(k), "bold");
       return;
     }
     if (main[0]) label(w, main[0].label + "：" + resetText(main[0], true), 9, C.dim);
@@ -1339,7 +1339,7 @@ function lockPage(w, d, family) {
   }
   if (hasCodex(d)) {
     // Codex's two limits come first on the lock screen: Claude's progress bar gives way to a Codex line.
-    const f5 = codexLimit(d, "five_hour"), wk = codexLimit(d, "weekly"), cs = x => codexReset(x).replace("後重置", "").replace(" 小時", "時");
+    const f5 = codexLimit(d, "five_hour"), wk = codexLimit(d, "weekly"), cs = x => codexReset(x, "tiny");
     label(w, "Codex 5h " + codexPct(f5) + (cs(f5) ? " " + cs(f5) : "") + "・週 " + codexPct(wk) + (cs(wk) ? " " + cs(wk) : ""), 10, white, "bold");
     w.addSpacer(gap(2));
   }
@@ -2318,11 +2318,14 @@ function codexLimit(d, key) {
 // "9%" or, when the window has reset since the Mac last saw it, "已重置".
 function codexPct(x) { return !x ? "—" : x.expired ? "已重置" : x.percent + "%"; }
 function codexPctColor(x) { return x && !x.expired ? limitColor(x.percent) : C.dim; }
-// Relative reset time: 「2 小時後重置」「6 天後重置」.
-function codexReset(x) {
+// Relative reset time, rounded down so it never says more time is left than there is:
+// 「4 小時 23 分後重置」「6 天 18 小時後重置」; short: 「4時23分」「6天18時」 for small lines; "tiny": 「4時」「6天」 for the lock-screen line.
+function codexReset(x, short) {
   if (!x || !x.resets || x.expired) return "";
-  const m = Math.round((new Date(x.resets) - Date.now()) / 60000);
-  return m >= 1440 ? Math.round(m / 1440) + " 天後重置" : m >= 60 ? Math.round(m / 60) + " 小時後重置" : Math.max(m, 1) + " 分後重置";
+  const m = Math.max(1, Math.floor((new Date(x.resets) - Date.now()) / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), n = m % 60;
+  if (short === "tiny") return d ? d + "天" : h ? h + "時" : n + "分";  // the one lock-screen line: largest unit only
+  if (short) return d ? d + "天" + (h ? h + "時" : "") : h ? h + "時" + (n ? n + "分" : "") : n + "分";
+  return (d ? d + " 天" + (h ? " " + h + " 小時" : "") : h ? h + " 小時" + (n ? " " + n + " 分" : "") : n + " 分") + "後重置";
 }
 function codexMoney(n) { return n < 10 ? "$" + n.toFixed(2) : usd(n); }
 // The model that did most of today's work (else of the last 30 days) and its speed.
@@ -2351,17 +2354,17 @@ function codexLimitRow(w, x, name, width, size) {
   w.addSpacer(gap(2));
   addImg(w, progress(width, x && !x.expired ? x.percent : 0, codexPctColor(x), 5), width, 5);
 }
-// Both Codex limits on one line: 「Codex 5h 9%（4 小時後重置）・週 1%（5 天後重置）」.
+// Both Codex limits on one line: 「Codex 5h 9%（4時23分）・週 1%（5天2時）」.
 function codexLimitLine(w, d, size) {
   const f = codexLimit(d, "five_hour"), k = codexLimit(d, "weekly");
   const r = w.addStack();
   r.centerAlignContent();
   label(r, "Codex 5h ", size, C.cache, "bold");
   label(r, codexPct(f), size, codexPctColor(f), "bold");
-  if (codexReset(f)) label(r, "（" + codexReset(f) + "）", size, C.dim);
+  if (codexReset(f)) label(r, "（" + codexReset(f, true) + "）", size, C.dim);
   label(r, "・週 ", size, C.dim);
   label(r, codexPct(k), size, codexPctColor(k), "bold");
-  if (codexReset(k)) label(r, "（" + codexReset(k) + "）", size, C.dim);
+  if (codexReset(k)) label(r, "（" + codexReset(k, true) + "）", size, C.dim);
 }
 // Codex models as [name, value] list entries for the ranked bars.
 function codexShortName(m) { const n = String(m).replace(/^gpt-/, "").replace("-", " "); return "Codex " + (n.length > 10 ? n.slice(0, 9) + "…" : n); }  // the bar charts clip names at a fixed column
@@ -2385,7 +2388,7 @@ function codexPage(w, d, family) {
   const c = d.codex, t = c.tokens, five = codexLimit(d, "five_hour"), week = codexLimit(d, "weekly"), main = codexMain(d);
   const cost = codexCost(d, "today"), cost30 = codexCost(d, "last30");
   const pc = codexPct;
-  const reset = x => codexReset(x);
+  const reset = x => codexReset(x, true) && codexReset(x, true) + "後重置";
   if (family === "small") {
     header(w, d, "Codex");
     w.addSpacer(gap(6));

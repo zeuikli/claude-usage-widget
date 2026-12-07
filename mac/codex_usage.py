@@ -51,6 +51,33 @@ def open_lines(path):
     return open(path, encoding="utf-8", errors="ignore")
 
 
+SAME_WINDOW_S = 600  # resets_at of one window drifts by a second or two between responses
+
+
+def better_window(a, b):
+    """The more current of two snapshots of one limit window. Several Codex processes run at once and each logs the
+    figure it last got, so a line written later can carry an older, lower percentage. Within one window the used
+    percentage only grows, so: the window that resets later wins (it started after the other one); in the same window
+    the higher percentage wins."""
+    if not isinstance(a, dict):
+        return b if isinstance(b, dict) else None
+    if not isinstance(b, dict):
+        return a
+    ra, rb = a.get("resets_at") or 0, b.get("resets_at") or 0
+    if abs(ra - rb) > SAME_WINDOW_S:
+        return a if ra > rb else b
+    return a if float(a.get("used_percent") or 0) >= float(b.get("used_percent") or 0) else b
+
+
+def merge_limits(a, b):
+    """[time, five hour, weekly] from two snapshots, each window chosen by better_window; time = the later one."""
+    if not a:
+        return b
+    if not b:
+        return a
+    return [max(a[0], b[0]), better_window(a[1], b[1]), better_window(a[2], b[2])]
+
+
 def parse_session(lines, since_ts=0):
     """-> (records, rate limits). A record is [ts, model, input, cached, output, reasoning, seconds or None]."""
     records, model, start, rl = [], "unknown", None, None
@@ -84,7 +111,7 @@ def parse_session(lines, since_ts=0):
                                 wm = x.get("window_minutes")
                                 key = "five_hour" if isinstance(wm, (int, float)) and wm <= 1440 else "weekly" if isinstance(wm, (int, float)) else name
                                 slot[key] = x
-                        rl = [iso_s(d["timestamp"]), slot.get("five_hour"), slot.get("weekly")]
+                        rl = merge_limits(rl, [iso_s(d["timestamp"]), slot.get("five_hour"), slot.get("weekly")])
             elif (typ == "event_msg" and ptyp == "task_started") or (typ == "response_item" and (
                     (ptyp or "").endswith("_output") or (ptyp == "message" and '"role":"user"' in line[:400]))):
                 mt = re.match(r'\{"timestamp":"([^"]+)"', line)
@@ -183,7 +210,7 @@ def scan(root, cache_path, since, budget_s=90, now_ts=None):
     try:
         with open(cache_path) as f:
             cache = json.load(f)
-        if cache.get("v") != 1:
+        if cache.get("v") != 2:
             cache = {}
     except (OSError, ValueError):
         cache = {}
@@ -219,7 +246,7 @@ def scan(root, cache_path, since, budget_s=90, now_ts=None):
             recs, rl = [], None
         live[p] = {"m": st.st_mtime, "s": st.st_size, "r": recs, "rl": rl}
         parsed += 1
-    cache = {"v": 1, "files": live}
+    cache = {"v": 2, "files": live}
     if parsed or len(live) != len(files):
         try:
             with open(cache_path + ".tmp", "w") as f:
@@ -230,7 +257,10 @@ def scan(root, cache_path, since, budget_s=90, now_ts=None):
     records = [r for e in live.values() for r in e["r"] if r[0] >= since_ts]
     rls = [e["rl"] for e in live.values() if e.get("rl")]
     info = {"files": len(live), "parsed": parsed, "pending": pending, "zstd_missing": skipped_zstd}
-    return records, max(rls, key=lambda x: x[0]) if rls else None, info, live
+    best = None
+    for x in rls:
+        best = merge_limits(best, x)
+    return records, best, info, live
 
 
 def p50(v):

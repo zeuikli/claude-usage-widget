@@ -86,6 +86,23 @@ class T(unittest.TestCase):
         lj = cu.limit_json(rl[1], 100.0)                     # resets_at 2 < now: expired, so the widget shows 已重置
         self.assertTrue(lj["expired"])
 
+    def test_stale_lower_snapshot_does_not_win(self):
+        # Concurrent Codex processes: a later line can carry an older, lower figure for the same window.
+        r5 = int(T0.timestamp()) + 7200
+        snap = lambda t, p5, pw, reset5=r5: ev(t, "event_msg", {"type": "token_count", "rate_limits": {"limit_id": "codex",
+            "primary": {"used_percent": p5, "window_minutes": 300, "resets_at": reset5},
+            "secondary": {"used_percent": pw, "window_minutes": 10080, "resets_at": r5 + 500000}}})
+        _, rl = cu.parse_session([snap(1, 53.0, 12.0), snap(2, 40.0, 10.0, r5 + 1)])
+        self.assertEqual((rl[1]["used_percent"], rl[2]["used_percent"]), (53.0, 12.0))
+        # A new window (resets 5 hours later) wins even with a lower figure.
+        _, rl = cu.parse_session([snap(1, 90.0, 12.0), snap(2, 3.0, 13.0, r5 + 18000)])
+        self.assertEqual(rl[1]["used_percent"], 3.0)
+        # Across files the same rule applies.
+        a = [1.0, {"used_percent": 60.0, "resets_at": r5}, None]
+        b = [2.0, {"used_percent": 40.0, "resets_at": r5}, {"used_percent": 9.0, "resets_at": r5 + 500000}]
+        m = cu.merge_limits(a, b)
+        self.assertEqual((m[0], m[1]["used_percent"], m[2]["used_percent"]), (2.0, 60.0, 9.0))
+
     def test_bad_lines_do_not_crash(self):
         recs, rl = cu.parse_session(bad_lines())
         self.assertEqual(recs, [] if True else recs)
