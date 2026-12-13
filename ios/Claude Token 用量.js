@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.08.2";
+const VERSION = "2026.12.13";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2198,7 +2198,11 @@ function recordsPage(w, d, family) {
   const flagged = list.filter(x => x.mb >= SIZE_WARN);
   const cxs = hasCodex(d) ? (d.codex.sessions || []) : [];  // Codex rows go below Claude's, labelled
   const max = (big ? (shortLarge() ? 3 : 4) : shortMedium() ? 1 : 2) - (cxs.length ? (big ? 2 : shortMedium() ? 0 : 1) : 0);
-  const rows = flagged.concat(list.filter(x => x.mb < SIZE_WARN)).slice(0, max)
+  // The newest session always gets a row, even when flagged sessions would fill every slot; otherwise two old
+  // 150 MB+ sessions push today's session off the page and the page looks stale.
+  const latest = list.slice(0, 1);
+  const rows = latest.concat(flagged.filter(x => !latest.includes(x)))
+    .concat(list.filter(x => x.mb < SIZE_WARN && !latest.includes(x))).slice(0, max)
     .sort((a, b) => list.indexOf(a) - list.indexOf(b));
   if (!rows.length) label(w, "最近 14 天沒有 session", 12, C.dim);
   rows.forEach(x => { recordRow(w, x, cw, big); w.addSpacer(gap(big ? 7 : 4)); });

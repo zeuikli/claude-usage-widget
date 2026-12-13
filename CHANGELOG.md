@@ -1,5 +1,10 @@
 # 更新紀錄
 
+## 2026.12.13
+
+- **Session 紀錄頁不再被舊的大 session 擠掉最新一筆**：頁面原本「超過 150 MB 的 session 一定上榜」，有兩個舊的大 session（例如兩個幾天前、各超過 150 MB 的 session）時，加上 Codex 佔位，兩列全被它們佔滿，今天的 session 完全看不到，看起來像資料沒更新（實際上 Mac 端匯出一直是新的）。現在最新的一筆一定有一列，其餘位置才給超過警戒線的 session。
+- 驗證：用實際匯出的 `claude-usage.json` 重現舊行為（最新一筆被擠掉），新規則顯示最新一筆加一筆超過警戒線的；「最大」「≥150 MB」「≥200 MB」三個統計格不受影響。
+
 ## 2026.12.08.2
 
 - **Codex 額度改讀官方數字**：Mac 端用 Codex 自己的 `codex app-server`（`account/rateLimits/read`）直接向伺服器讀 5 小時與每週額度，與 ChatGPT「用量與限制」頁同一份資料，沒在跑 Codex 時也是最新；不讀憑證、不耗 token，20 秒讀不到就退回 .1 的對話紀錄推算。launchd 的 PATH 沒有 node（npm 版 codex 是 node 腳本），已補上 codex 所在資料夾與常見安裝路徑。JSON 多 `limits.source`（official／logs）與 `limits.reset_credits`（可用的重置券張數與到期時間，不含 id），Codex 詳細頁顯示重置券與額度來源。
