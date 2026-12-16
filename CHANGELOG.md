@@ -1,5 +1,10 @@
 # 更新紀錄
 
+## 2026.12.16.6
+
+- **doctor.sh 認得舊的排程名稱**：更早安裝的 Mac 用 `com.zeuik.claude-token-usage`／`com.zeuik.claude-heartbeat`，新名稱沒載入時 doctor 會退而檢查它們，不再誤報「背景匯出沒有載入」。用 `DOCTOR_EXPORT_LABEL`／`DOCTOR_HEARTBEAT_LABEL` 指定標籤時不會退回舊名稱。
+- 驗證：這台 Mac 實跑 doctor 結束碼 0；指定不存在的標籤仍回報 `[!!]`。
+
 ## 2026.12.16.5
 
 - **新增「節省」頁（Claude Token 用量・節省）**：把 Token 節省的參考數字放進小工具。內容：每次請求的起始 context 前後對照、

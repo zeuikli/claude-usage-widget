@@ -12,6 +12,15 @@ DEST="${CLAUDE_USAGE_HOME:-$HOME/.claude/token-usage}"
 SCRIPTABLE="$HOME/Library/Mobile Documents/iCloud~dk~simonbs~Scriptable/Documents"
 EXPORT_LABEL="${DOCTOR_EXPORT_LABEL:-claude-usage-widget.export}"
 HEART_LABEL="${DOCTOR_HEARTBEAT_LABEL:-claude-usage-widget.heartbeat}"
+# Installs from before the claude-usage-widget prefix used com.zeuik.claude-token-usage / com.zeuik.claude-heartbeat.
+# Fall back to those only when the current label is not loaded and no label was forced with the DOCTOR_* variables.
+legacy_label() {  # current label, legacy label → prints the one that is loaded (current if neither)
+  if launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; then echo "$1"
+  elif launchctl print "gui/$(id -u)/$2" >/dev/null 2>&1; then echo "$2"
+  else echo "$1"; fi
+}
+[ -z "${DOCTOR_EXPORT_LABEL:-}" ] && EXPORT_LABEL=$(legacy_label "$EXPORT_LABEL" com.zeuik.claude-token-usage)
+[ -z "${DOCTOR_HEARTBEAT_LABEL:-}" ] && HEART_LABEL=$(legacy_label "$HEART_LABEL" com.zeuik.claude-heartbeat)
 FAIL=0
 ok()   { echo "[OK] $*"; }
 bad()  { echo "[!!] $*"; FAIL=1; }
