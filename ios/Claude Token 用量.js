@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.16.2";
+const VERSION = "2026.12.16.3";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -201,7 +201,7 @@ function header(w, d, title) {
 // Live date text: iOS redraws it every second on its own, so it stays right between widget refreshes.
 // style: "relative" (「3 分鐘」) or "timer" (「1:45:12」). The box has a fixed width because a live date
 // text otherwise takes all the room it can get.
-function liveDate(stack, date, style, size, color, width, weight) {
+function liveDate(stack, date, style, size, color, width, weight, left) {
   const box = stack.addStack();
   box.size = new Size(width, 0);
   const t = box.addDate(date);
@@ -210,7 +210,8 @@ function liveDate(stack, date, style, size, color, width, weight) {
   t.textColor = color;
   t.lineLimit = 1;
   t.minimumScaleFactor = 0.7;
-  t.rightAlignText();
+  // Right-aligned keeps 「還有 ▢」 steady; with nothing in front of it (large rings) it must sit on the left edge.
+  if (left) t.leftAlignText(); else t.rightAlignText();
   return t;
 }
 // Time left until x resets, ticking: 「1:45:12」. Only under 24 hours (a timer reads badly beyond that).
@@ -1121,7 +1122,7 @@ function limitsPage(w, d, family) {
       const lr = t.addStack();
       lr.centerAlignContent();
       if (!BIG) label(lr, "還有 ", S(10, 12), limitColor(p), "bold");
-      liveDate(lr, new Date(x.resets), "timer", S(10, 13), limitColor(p), S(10, 13) * 4.2, "bold");
+      liveDate(lr, new Date(x.resets), "timer", S(10, 13), limitColor(p), S(10, 13) * 4.2, "bold", BIG);
     } else label(t, x.source === "desktop" ? "舊紀錄" : BIG || rs === "已重置" ? left : "還有 " + left, S(10, 12), limitColor(p), "bold");
     if (x.resets && x.source !== "desktop") {
       const df = new DateFormatter();
