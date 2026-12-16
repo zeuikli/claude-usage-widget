@@ -561,7 +561,9 @@ def scan_background(tp):
                     ended = datetime.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone()
                     t = {k: v for k, v in c["info"].pop(tid).items() if k not in ("dir", "script")}
                     c["recent"].append(dict(t, status=st, ended=ended.isoformat(timespec="minutes")))
-        if b'"run_in_background":true' in raw or b'"name":"Agent"' in raw or b'"name":"Workflow"' in raw:
+        # Commands the app moves to the background on its own (long-running, or "backgroundedToDeliverMessage") were
+        # launched without run_in_background, so every Bash call's description is kept to label them later.
+        if b'"run_in_background":true' in raw or b'"name":"Agent"' in raw or b'"name":"Workflow"' in raw or b'"name":"Bash"' in raw:
             try:
                 d = json.loads(raw)
                 for b in ((d.get("message") or {}).get("content") or []):
