@@ -339,7 +339,9 @@ def plan_limits():
         return recent_limits() or desktop_limits()
     out = []
     for line in r.stdout.splitlines():
-        m = re.match(r"\s*Current (session|week \(([^)]+)\)): (\d+)% used(?: · resets (.+?)(?: \(([^)]+)\))?)?\s*$", line)
+        # Newer CLIs add progress fields between "used" and "resets" (「· 1h 6m of 5h」「· day 6 of 7」): skip them.
+        m = re.match(r"\s*Current (session|week \(([^)]+)\)): (\d+)% used(?: · (?!resets )[^·]*?)*"
+                     r"(?: · resets (.+?)(?: \(([^)]+)\))?)?\s*$", line)
         if not m:
             continue
         label = "5 小時" if m.group(1) == "session" else ("每週" if m.group(2) == "all models" else "每週 " + m.group(2))
@@ -427,6 +429,7 @@ def read_heartbeat():
 
 
 BG_DONE = re.compile(r"<task-id>([^<]+)</task-id>.*?<status>([^<]+)</status>")
+UNREAD_HIDE_MS = 24 * 3600e3  # 「有新回覆」 older than this is no longer listed
 remote = [0]  # recent sessions reachable through Remote Control, set by live_sessions()
 archived = [0]  # sessions archived in the Claude app with activity in the last 7 days, set by live_sessions()
 bg_tasks, bg_recent = [], []  # running background tasks, and ones that finished in the last hour (the 背景 page)
@@ -762,8 +765,9 @@ def live_sessions():
                 elif ended and ask:
                     state = "decide"
                 elif ended and (meta.get("lastFocusedAt") or 0) < (meta.get("lastTurnEdgeAt") or 0) \
-                        and not seen_on_phone(meta):
-                    state = "unread"
+                        and not seen_on_phone(meta) \
+                        and now_ms - (meta.get("lastTurnEdgeAt") or 0) < UNREAD_HIDE_MS:
+                    state = "unread"  # a reply left unopened for over a day drops off the widget
             if meta.get("interruptedAwaitingPerson") and state == "idle":
                 state = "decide"
             bg_n = len(running_bg) if found else 0
