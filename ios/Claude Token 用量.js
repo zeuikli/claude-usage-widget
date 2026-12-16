@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.16";
+const VERSION = "2026.12.16.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -332,10 +332,10 @@ function progress(width, pct, color, h) {
   return dc.getImage();
 }
 // Name ███████ value rows.
-function rankBars(list, w, rowH, nameW, fmtValue, fontSize) {
+function rankBars(list, w, rowH, nameW, fmtValue, fontSize, scale) {
   const fs = fontSize || 10;
   const dc = newImage(w, rowH * list.length);
-  const max = Math.max(...list.map(x => x[1]), 1);
+  const max = scale || Math.max(...list.map(x => x[1]), 1);
   const numW = 46, barW = w - nameW - numW - 6;
   list.forEach(([name, n], i) => {
     const y = i * rowH;
@@ -2464,7 +2464,174 @@ async function codexDetail(d) {
   await t.present(false);
 }
 
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["Codex", codexPage]];
+// ---- 來源：/usage 的「What's contributing to your usage?」（這台 Mac 的 session；各項比例互相重疊） ----
+const WINDOW_NAME = { "24h": "近 24 小時", "7d": "近 7 天", "30d": "近 30 天" };
+function reqText(n) { return n >= 1000000 ? Math.round(n / 10000) + " 萬次" : n >= 100000 ? (n / 10000).toFixed(1) + " 萬次" : num(n) + " 次"; }
+function winName(x) { return WINDOW_NAME[x.window] || "近 " + x.window; }
+// [short name for a bar, one-line advice]; unknown patterns keep the CLI's English text.
+function sourceItem(x) {
+  const t = x.title || "";
+  let m;
+  if (/sessions active over many hours/i.test(t)) return ["長時間 session", "同一個 session 跨 8 個以上不同小時；長任務分段開新 session"];
+  if (/start fresh when you switch tasks/i.test(t)) return ["換任務沒清空", "換任務時用 /clear 或開新 session"];
+  if ((m = t.match(/which model "(.+?)" subagents use/i))) return ["子代理 " + m[1], "確認「" + m[1] + "」子代理用的模型，能用小模型就換"];
+  if ((m = t.match(/^Trim (\S+)/i))) {
+    const b = m[1].split("/").pop(), k = (x.hint || "").match(/([\d.]+k?) tokens per request/i);
+    return ["指示檔 " + b, "精簡 " + b + (k ? "（每次請求帶 " + k[1] + " token）" : "")];
+  }
+  const short = t.length > 16 ? t.slice(0, 15) + "…" : t;
+  return [short, x.hint ? t + "：" + x.hint : t];
+}
+function sourcesPage(w, d, family) {
+  w.url = "claude://";
+  if (!("usage_sources" in d)) return oldData(w, "Claude 用量來源", d);
+  const wins = d.usage_sources || [];
+  if (!wins.length) return oldData(w, "Claude 用量來源", d, "這次沒讀到用量來源（/usage 沒有回傳）");
+  const a = wins[0], b = wins[1];
+  const top = (a.items || [])[0];
+  const pct = n => n + "%";
+  if (family === "small") {
+    header(w, d, "來源");
+    w.addSpacer(gap(6));
+    label(w, winName(a) + "最大來源", 10, C.actual, "bold");
+    if (top) {
+      const [name, tip] = sourceItem(top);
+      label(w, pct(top.pct), 26, C.text, "round");
+      label(w, name, 11, C.text, "bold").lineLimit = 1;
+      w.addSpacer();
+      const t = label(w, tip, 9, C.dim);
+      t.lineLimit = 2;
+    } else { w.addSpacer(); label(w, "沒有明顯的來源", 11, C.dim); }
+    return;
+  }
+  const cw = contentWidth();
+  header(w, d, "Claude 用量來源");
+  w.addSpacer(gap(family === "large" ? 10 : 6));
+  if (family === "medium") {
+    label(w, winName(a) + "・" + reqText(a.requests) + "請求・" + a.sessions + " 個 session", 10, C.dim, "bold");
+    w.addSpacer(gap(5));
+    const rows = (a.items || []).slice(0, shortMedium() ? 2 : 3).map(x => [sourceItem(x)[0], x.pct]);
+    if (rows.length) addImg(w, rankBars(rows, cw, 17, 140, pct, 11, 100), cw, 17 * rows.length);
+    w.addSpacer();
+    if (top) { const t = label(w, "建議：" + sourceItem(top)[1], 9, C.dim); t.lineLimit = 1; }
+    return;
+  }
+  tiles(w, wins.slice(0, 2).map((x, i) => [winName(x), reqText(x.requests), x.sessions + " 個 session", i ? C.cache : C.actual])
+    .concat(top ? [["最大來源", pct(top.pct), sourceItem(top)[0], top.pct >= 80 ? C.warn : C.good]] : []), cw, 18);
+  [a, b].filter(Boolean).forEach((x, i) => {
+    w.addSpacer(gap(i ? 8 : 12));
+    label(w, winName(x) + "的來源（比例互相重疊）", 12, C.dim, "bold");
+    w.addSpacer(gap(5));
+    const rows = (x.items || []).slice(0, i ? (shortLarge() ? 2 : 4) : 3).map(y => [sourceItem(y)[0], y.pct]);
+    if (rows.length) addImg(w, rankBars(rows, cw, 17, 150, pct, 12, 100), cw, 17 * rows.length);
+    else label(w, "沒有明顯的來源", 11, C.dim);
+  });
+  w.addSpacer(gap(8));
+  label(w, "建議", 12, C.dim, "bold");
+  w.addSpacer(gap(3));
+  const seen = new Set();
+  (a.items || []).concat(b ? b.items || [] : []).map(sourceItem).filter(([n]) => !seen.has(n) && seen.add(n))
+    .slice(0, shortLarge() ? 1 : 2).forEach(([, tip]) => { const t = label(w, "・" + tip, 10, C.text); t.lineLimit = 1; });
+  w.addSpacer();
+  const sub = (b || a).subagents || [], mcp = (b || a).mcp || [];
+  const foot = [sub.length ? "子代理 " + sub.slice(0, 2).map(([n, v]) => n + " " + v + "%").join("、") : "",
+                mcp.length ? "MCP " + mcp.slice(0, 1).map(([n, v]) => n + " " + v + "%").join("") : ""].filter(Boolean).join("・");
+  const f = label(w, (foot ? foot + "；" : "") + "只算這台 Mac", 9, C.dim);
+  f.lineLimit = 1;
+}
+
+// ---- 總覽：額度、工作狀態、費用、最大用量來源放在同一頁 ----
+function overviewPage(w, d, family) {
+  w.url = "claude://";
+  const main = mainLimits(d), c = counts(d), costs = d.costs;
+  const today = costs && costs.daily ? costs.daily[costs.daily.length - 1][1] : null;
+  const src = (d.usage_sources || [])[0], top = src && (src.items || [])[0];
+  const ringCol = (parent, x, size, withReset) => {
+    const s = parent.addStack();
+    s.layoutVertically();
+    s.centerAlignContent();
+    const p = limitPct(x);
+    addImg(s, ring(size, p, limitColor(p)), size, size);
+    s.addSpacer(gap(3));
+    label(s, x.label, S(10, 12), C.text, "bold");
+    if (withReset) label(s, resetText(x, true), S(8, 10), C.dim).lineLimit = 1;
+  };
+  const statusLine = (size, width) => {
+    const parts = [["等你", c.waiting, c.waiting ? C.warn : C.dim], ["新回覆", c.unread, c.unread ? C.cache : C.dim], ["執行中", c.running, c.running ? C.good : C.dim]];
+    const r = w.addStack();
+    r.size = new Size(width, 0);
+    const cw3 = Math.floor(width / 3);
+    parts.forEach(([t, n, col]) => {
+      const cell = r.addStack();
+      cell.size = new Size(cw3, 0);
+      cell.centerAlignContent();
+      label(cell, t + " ", size, C.dim).lineLimit = 1;
+      label(cell, String(n), size, col, "bold").lineLimit = 1;
+    });
+    return r;
+  };
+  if (family === "small") {
+    header(w, d, "總覽");
+    w.addSpacer(gap(6));
+    const r = w.addStack();
+    const sz = Math.min(48, Math.floor((smallWidth() - 8) / 2));
+    main.slice(0, 2).forEach((x, i) => { if (i) r.addSpacer(); ringCol(r, x, sz, false); });
+    if (!main.length) label(w, "這次沒讀到額度", 10, C.dim);
+    w.addSpacer();
+    statusLine(9, smallWidth());
+    if (today !== null) { const t = label(w, "今天 " + usd(today) + "・30 天 " + usd(d.cost_usd || 0), 9, C.dim); t.lineLimit = 1; t.minimumScaleFactor = 0.7; }
+    return;
+  }
+  const cw = contentWidth();
+  header(w, d, "Claude 總覽");
+  w.addSpacer(gap(family === "large" ? 10 : 6));
+  if (family === "medium") {
+    const r = w.addStack();
+    r.centerAlignContent();
+    const sz = shortMedium() ? 44 : 54;
+    main.slice(0, 2).forEach((x, i) => { if (i) r.addSpacer(gap(10)); ringCol(r, x, sz, false); });
+    r.addSpacer(gap(14));
+    const tw = Math.max(80, cw - (main.slice(0, 2).length * sz + gap(10) + gap(14)));
+    const t = r.addStack();
+    t.layoutVertically();
+    t.size = new Size(tw, 0);
+    const line = (k, v, col) => {
+      const l = t.addStack();
+      l.size = new Size(tw, 0);
+      l.centerAlignContent();
+      label(l, k + " ", 10, C.dim).lineLimit = 1;
+      const x = label(l, v, 12, col, "bold");
+      x.lineLimit = 1;
+      x.minimumScaleFactor = 0.6;
+    };
+    line("等你回應", c.waiting + " 個", c.waiting ? C.warn : C.text);
+    line("執行中", c.running + " 個", c.running ? C.good : C.text);
+    if (today !== null) line("今天估價", usd(today), C.actual);
+    if (top) line("最大來源", sourceItem(top)[0] + " " + top.pct + "%", top.pct >= 80 ? C.warn : C.text);
+    w.addSpacer();
+    return;
+  }
+  // Large: rings with reset times, the status counts with up to two sessions, cost tiles, the biggest usage source.
+  const r = w.addStack();
+  const big = shortLarge() ? 56 : 66;
+  r.addSpacer();
+  main.slice(0, 3).forEach(x => { ringCol(r, x, big, true); r.addSpacer(); });
+  if (!main.length) label(w, "這次沒讀到額度", 11, C.dim);
+  w.addSpacer(gap(10));
+  statusLine(12, cw);
+  const order = { question: 0, approval: 0, decide: 0, unread: 1, running: 2 };
+  const rows = (d.live || []).slice().sort((x, y) => order[x.state] - order[y.state]).slice(0, shortLarge() ? 1 : 2);
+  rows.forEach(x => { w.addSpacer(gap(5)); sessionCard(w, x, cw, false); });
+  w.addSpacer(gap(10));
+  if (costs && costs.daily) {
+    const plan = SETTINGS.planUSD || 100, total = d.cost_usd || 0;
+    tiles(w, [["今天", usd(today), "API 估價", C.actual], ["近 30 天", usd(total), "方案的 " + (Math.round(total / plan * 10) / 10) + " 倍", C.actual],
+              top ? ["最大來源", top.pct + "%", sourceItem(top)[0], top.pct >= 80 ? C.warn : C.good] : ["快取省下", usd((d.cost_nocache_usd || 0) - total), "", C.cache]], cw, 17);
+  }
+  w.addSpacer();
+}
+
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["Codex", codexPage], ["來源", sourcesPage], ["總覽", overviewPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2475,6 +2642,8 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("總覽") || p.includes("overview")) return overviewPage;
+  if (p.includes("來源") || p.includes("source")) return sourcesPage;
   if (p.includes("codex")) return codexPage;
   if (p.includes("流程") || p.includes("workflow")) return workflowPage;
   if (p.includes("背景") || p.includes("background")) return backgroundPage;

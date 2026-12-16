@@ -13,7 +13,7 @@ const FIX = QQ0().get("fix") ? QQ0().get("fix").split(",") : new URLSearchParams
 const QQ = new URLSearchParams(location.search);
 const DEVS = QQ.get("dev") ? QQ.get("dev").split(",") : ["iphonese", "iphonemini", "iphonepromax", "ipadmini"];
 const JS = QQ.get("js") || "w.js";
-const PAGES = ",趣味,更多,狀態,寵物,額度,日曆,洞察,速度,費用,背景,時間,流程,紀錄,Codex";
+const PAGES = ",趣味,更多,狀態,寵物,額度,日曆,洞察,速度,費用,背景,時間,流程,紀錄,Codex,來源,總覽";
 const CRIT = /Codex|Cx|%|重置|tok\/s|\$|天後|小時後|分後|估|未定價|今日|每週|5h|週 /;
 const run = (fix, dev, extra) => new Promise(res => {
   const f = document.createElement("iframe");
@@ -52,7 +52,7 @@ const key = x => x.page + "|" + x.fam.replace("accessory", "");
 out.push("", "== matrix (fixture stress): P = pass, W = warn, F = FAIL; columns = device x size (s/m/l; lock: C/R/I)");
 const cols = []; for (const d of DEVS) for (const f of ["small", "medium", "large", "accessoryCircular", "accessoryRectangular", "accessoryInline"]) cols.push([d, f]);
 out.push("page".padEnd(10) + cols.map(([d, f]) => (d.slice(6, 9) + ":" + f.replace("accessory", "").slice(0, 1)).padEnd(6)).join(""));
-for (const p of ["用量", "趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "鎖定畫面"]) {
+for (const p of ["用量", "趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "來源", "總覽", "鎖定畫面"]) {
   out.push(p.padEnd(10) + cols.map(([d, f]) => { const c = stress.find(x => x.dev === d && x.page === p && x.fam === f);
     return (c ? (c.bad.length ? "F" : c.warn.length ? "W" : "P") : "-").padEnd(6); }).join(""));
 }

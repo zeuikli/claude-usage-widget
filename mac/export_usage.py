@@ -317,6 +317,34 @@ with open(out, "w", newline="") as f:
     for (day, model, app), r in sorted(rows.items()):
         w.writerow([day, model, app, *r])
 
+USAGE_SOURCES = [None]  # 「What's contributing to your usage?」 from the same /usage run, set by plan_limits()
+
+
+def parse_usage_sources(text):
+    """The /usage breakdown: per window (Last 24h, Last 7d) the request and session counts, the share of usage
+    behind each pattern (they overlap) with its hint, and the top sub-agents and MCP servers."""
+    wins, cur = [], None
+    for line in text.splitlines():
+        m = re.match(r"\s*Last (\S+) · ([\d,]+) requests? · ([\d,]+) sessions?\s*$", line)
+        if m:
+            cur = {"window": m.group(1), "requests": int(m.group(2).replace(",", "")),
+                   "sessions": int(m.group(3).replace(",", "")), "items": [], "subagents": [], "mcp": []}
+            wins.append(cur)
+            continue
+        if cur is None:
+            continue
+        m = re.match(r"\s*Top (subagents|MCP servers): (.+?)\s*$", line)
+        if m:
+            cur["subagents" if m.group(1) == "subagents" else "mcp"] = [
+                [n.strip(), int(v)] for n, v in re.findall(r"\s*([^,]+?) (\d+)%", m.group(2))]
+            continue
+        m = re.match(r"\s*(\d+)%\s+(.+?)\s*$", line)
+        if m:
+            title, _, hint = m.group(2).partition(" · ")
+            cur["items"].append({"pct": int(m.group(1)), "title": title.strip(), "hint": hint.strip()})
+    return wins
+
+
 def plan_limits():
     """5-hour and weekly plan limits, read with Claude Code's own /usage command.
 
@@ -337,6 +365,10 @@ def plan_limits():
     except (OSError, subprocess.TimeoutExpired) as e:
         print("plan_limits:", e, file=sys.stderr)
         return recent_limits() or desktop_limits()
+    try:
+        USAGE_SOURCES[0] = parse_usage_sources(r.stdout) or None
+    except Exception as e:  # noqa: BLE001 - the breakdown is optional
+        print("usage_sources:", e, file=sys.stderr)
     out = []
     for line in r.stdout.splitlines():
         # Newer CLIs add progress fields between "used" and "resets" (「· 1h 6m of 5h」「· day 6 of 7」): skip them.
@@ -913,7 +945,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "來源", "總覽"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:
@@ -1000,7 +1032,7 @@ if os.path.isdir(widget_dir):
         "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0], "agents": agent_counts(), "session_time": session_times(),
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
-        "heartbeat": read_heartbeat()})
+        "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat()})
     with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     # Codex (OpenAI) usage from ~/.codex/sessions: counts only. A failure here must not stop the Claude export.
     cx = None

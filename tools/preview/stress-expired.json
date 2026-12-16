@@ -1673,6 +1673,104 @@
   }
  ],
  "transcript_text": false,
+ "usage_sources": [
+  {
+   "window": "24h",
+   "requests": 999999,
+   "sessions": 9999,
+   "items": [
+    {
+     "pct": 100,
+     "title": "Review sessions active over many hours",
+     "hint": "whole sessions with requests in 8 or more separate hours"
+    },
+    {
+     "pct": 100,
+     "title": "Start fresh when you switch tasks",
+     "hint": "run /clear"
+    },
+    {
+     "pct": 100,
+     "title": "Check which model \"very-long-subagent-name-for-testing\" subagents use",
+     "hint": ""
+    },
+    {
+     "pct": 100,
+     "title": "Trim ~/example/a-very-long-instruction-file-name-for-testing.md",
+     "hint": "99k tokens per request"
+    },
+    {
+     "pct": 100,
+     "title": "Some brand new pattern the widget does not know about yet",
+     "hint": "with a long hint text"
+    }
+   ],
+   "subagents": [
+    [
+     "very-long-subagent-name-for-testing",
+     100
+    ],
+    [
+     "another-long-subagent-name",
+     100
+    ]
+   ],
+   "mcp": [
+    [
+     "A Very Long MCP Server Name For Testing",
+     100
+    ]
+   ]
+  },
+  {
+   "window": "7d",
+   "requests": 999999,
+   "sessions": 9999,
+   "items": [
+    {
+     "pct": 100,
+     "title": "Review sessions active over many hours",
+     "hint": "whole sessions with requests in 8 or more separate hours"
+    },
+    {
+     "pct": 100,
+     "title": "Start fresh when you switch tasks",
+     "hint": "run /clear"
+    },
+    {
+     "pct": 100,
+     "title": "Check which model \"very-long-subagent-name-for-testing\" subagents use",
+     "hint": ""
+    },
+    {
+     "pct": 100,
+     "title": "Trim ~/example/a-very-long-instruction-file-name-for-testing.md",
+     "hint": "99k tokens per request"
+    },
+    {
+     "pct": 100,
+     "title": "Some brand new pattern the widget does not know about yet",
+     "hint": "with a long hint text"
+    }
+   ],
+   "subagents": [
+    [
+     "very-long-subagent-name-for-testing",
+     100
+    ],
+    [
+     "another-long-subagent-name",
+     100
+    ]
+   ],
+   "mcp": [
+    [
+     "A Very Long MCP Server Name For Testing",
+     100
+    ]
+   ]
+  }
+ ],
  "codex": {
   "generated": "@-1m",
   "speed_method": "synthetic",

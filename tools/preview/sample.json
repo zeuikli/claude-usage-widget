@@ -2043,5 +2043,79 @@
     "responses": 3
    }
   ]
- }
+ },
+ "usage_sources": [
+  {
+   "window": "24h",
+   "requests": 1840,
+   "sessions": 3,
+   "items": [
+    {
+     "pct": 72,
+     "title": "Review sessions active over many hours",
+     "hint": "whole sessions with requests in 8 or more separate hours"
+    },
+    {
+     "pct": 58,
+     "title": "Start fresh when you switch tasks",
+     "hint": "run /clear"
+    },
+    {
+     "pct": 41,
+     "title": "Check which model \"general-purpose\" subagents use",
+     "hint": ""
+    }
+   ],
+   "subagents": [
+    [
+     "general-purpose",
+     41
+    ]
+   ],
+   "mcp": []
+  },
+  {
+   "window": "7d",
+   "requests": 9320,
+   "sessions": 12,
+   "items": [
+    {
+     "pct": 81,
+     "title": "Review sessions active over many hours",
+     "hint": "whole sessions with requests in 8 or more separate hours"
+    },
+    {
+     "pct": 64,
+     "title": "Start fresh when you switch tasks",
+     "hint": "run /clear"
+    },
+    {
+     "pct": 38,
+     "title": "Check which model \"general-purpose\" subagents use",
+     "hint": ""
+    },
+    {
+     "pct": 9,
+     "title": "Trim ~/my-app/CLAUDE.md",
+     "hint": "5k tokens per request"
+    }
+   ],
+   "subagents": [
+    [
+     "general-purpose",
+     38
+    ],
+    [
+     "code-reviewer",
+     6
+    ]
+   ],
+   "mcp": [
+    [
+     "Browser",
+     4
+    ]
+   ]
+  }
+ ]
 }

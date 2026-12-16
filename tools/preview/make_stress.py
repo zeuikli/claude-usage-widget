@@ -10,6 +10,16 @@ here = os.path.dirname(os.path.abspath(__file__))
 d = json.load(open(os.path.join(here, "sample.json")))
 d.pop("codex", None)
 LONG = "範例工作階段名稱非常非常長用來測試小工具截斷與版面是否會超出邊界 %d"
+# Usage sources at their longest: 100%, six-digit request counts, an unknown pattern left in English, long sub-agent names.
+d["usage_sources"] = [
+    {"window": w, "requests": 999999, "sessions": 9999, "items": [
+        {"pct": 100, "title": "Review sessions active over many hours", "hint": "whole sessions with requests in 8 or more separate hours"},
+        {"pct": 100, "title": "Start fresh when you switch tasks", "hint": "run /clear"},
+        {"pct": 100, "title": "Check which model \"very-long-subagent-name-for-testing\" subagents use", "hint": ""},
+        {"pct": 100, "title": "Trim ~/example/a-very-long-instruction-file-name-for-testing.md", "hint": "99k tokens per request"},
+        {"pct": 100, "title": "Some brand new pattern the widget does not know about yet", "hint": "with a long hint text"}],
+     "subagents": [["very-long-subagent-name-for-testing", 100], ["another-long-subagent-name", 100]],
+     "mcp": [["A Very Long MCP Server Name For Testing", 100]]} for w in ("24h", "7d")]
 
 
 def big(x, k):
