@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.16.4";
+const VERSION = "2026.12.16.5";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2639,7 +2639,54 @@ function overviewPage(w, d, family) {
   w.addSpacer();
 }
 
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["Codex", codexPage], ["來源", sourcesPage], ["總覽", overviewPage]];
+// ---- 節省：Token 節省措施的參考數字（Mac 的 savings_snapshot.py；只有彙總，沒有專案名稱） ----
+function savingsPage(w, d, family) {
+  w.url = "claude://";
+  const s = d.savings;
+  if (!s) return oldData(w, "Token 節省", d, "這次沒有節省資料（Mac 需要較新的匯出程式）");
+  const rec = s.recorded || {}, st = rec.start_tokens, c = s.context || {}, bk = c.buckets || [];
+  const k = n => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+  const drop = st && st.before ? Math.round((1 - st.after / st.before) * 100) : null;
+  const long = bk.slice(2).reduce((a, x) => a + x[1], 0);
+  if (family === "small") {
+    header(w, d, "節省");
+    w.addSpacer(gap(6));
+    label(w, st ? "每次讀專案指示" : "200k 以上的請求", 10, C.actual, "bold");
+    label(w, drop !== null ? "-" + drop + "%" : long + "%", 26, C.text, "round");
+    if (st) label(w, k(st.before) + " → " + k(st.after) + " tokens", 11, C.text, "bold").lineLimit = 1;
+    w.addSpacer();
+    label(w, "近 " + s.days + " 天 " + c.requests + " 次請求", 9, C.dim).lineLimit = 1;
+    return;
+  }
+  const cw = contentWidth();
+  header(w, d, "Token 節省");
+  w.addSpacer(gap(family === "large" ? 10 : 6));
+  const items = [];
+  if (st) items.push(["起始 context", "-" + drop + "%", k(st.before) + " → " + k(st.after), C.good]);
+  items.push(["200k 以上請求", long + "%", "近 " + s.days + " 天", long >= 70 ? C.warn : C.cache]);
+  if (rec.nags) items.push(["清除提醒", rec.nags.before + " → " + rec.nags.after, "次／7 天", C.actual]);
+  tiles(w, family === "medium" ? items.slice(0, 3) : items, cw, family === "medium" ? 16 : 18);
+  w.addSpacer(gap(family === "large" ? 12 : 6));
+  const rows = bk.map(x => [x[0], x[1]]);
+  if (rows.length) {
+    if (family === "large") { label(w, "請求依 context 大小分布（%）", 12, C.dim, "bold"); w.addSpacer(gap(5)); }
+    const r = family === "medium" ? rows.slice(1, 4) : rows;
+    addImg(w, rankBars(r, cw, 17, 80, v => v + "%", 11, 100), cw, 17 * r.length);
+  }
+  if (family === "medium") return;
+  w.addSpacer(gap(8));
+  const lines = [];
+  if (s.images && s.images.count) lines.push("截圖 " + s.images.count + " 張；最大的 3 個對話有 " + (s.images.big3_share || []).join("／") + "% 是圖片");
+  if (s.hygiene) lines.push("提醒門檻：" + s.hygiene.warn_pct + "%／" + s.hygiene.hard_pct + "% context，" + s.hygiene.warn_hours + "／" + s.hygiene.hard_hours + " 小時");
+  if (s.subagent) lines.push("子代理預設：" + (s.subagent.model || "-") + "・" + (s.subagent.effort || "-"));
+  if (rec.instruction_kb) lines.push("指示檔 " + rec.instruction_kb.before + " → " + rec.instruction_kb.after + " KB");
+  if (s.disk) lines.push("可用空間 " + s.disk.free_gb + " GB" + (rec.free_gb ? "（原 " + rec.free_gb.before + "）" : "") + "・.claude " + s.disk.claude_gb + " GB");
+  lines.slice(0, shortLarge() ? 3 : 5).forEach(t => { label(w, "・" + t, 10, C.text).lineLimit = 1; });
+  w.addSpacer();
+  label(w, "實測於 " + (rec.measured || "—") + "；其餘為近 " + s.days + " 天只算這台 Mac", 9, C.dim).lineLimit = 1;
+}
+
+const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["Codex", codexPage], ["來源", sourcesPage], ["節省", savingsPage], ["總覽", overviewPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2652,6 +2699,7 @@ function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
   if (p.includes("總覽") || p.includes("overview")) return overviewPage;
   if (p.includes("來源") || p.includes("source")) return sourcesPage;
+  if (p.includes("節省") || p.includes("saving")) return savingsPage;
   if (p.includes("codex")) return codexPage;
   if (p.includes("流程") || p.includes("workflow")) return workflowPage;
   if (p.includes("背景") || p.includes("background")) return backgroundPage;

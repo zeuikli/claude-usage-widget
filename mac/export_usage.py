@@ -6,7 +6,7 @@ input (uncached), output, cache_write, cache_read and the number of replies. Eac
 once (the same message id and request id can appear on several lines). Desktop chat conversations
 are kept on Claude's servers and are not in these files.
 """
-import csv, datetime, glob, json, os, re, signal, sys
+import csv, datetime, glob, json, os, re, signal, sys, time
 from collections import defaultdict
 
 DAYS = int(os.environ.get("USAGE_DAYS", "90"))
@@ -448,6 +448,21 @@ def desktop_limits():
     # certainly reset since, so it would only mislead (for example an old 100%): leave it out.
     return [{"label": label, "percent": int(u[key]), "resets": None, "resets_text": None, "source": "desktop", "at": at}
             for key, label, life in (("fh", "5 小時", 5 * 3600), ("sd", "每週", 7 * 86400)) if key in u and age < life]
+
+
+def read_savings():
+    """Token-saving reference numbers (savings_snapshot.py). Refreshed at most hourly; a failure never stops the export."""
+    path = os.path.expanduser(os.environ.get("USAGE_SAVINGS_OUT", "~/.claude/token-usage/savings.json"))
+    try:
+        if os.environ.get("USAGE_SAVINGS", "1") != "0" and (not os.path.exists(path) or time.time() - os.path.getmtime(path) > 3600):
+            import subprocess
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "savings_snapshot.py")],
+                           timeout=90, capture_output=True)
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:  # noqa: BLE001
+        print("savings:", repr(e)[:120], file=sys.stderr)
+        return None
 
 
 def read_heartbeat():
@@ -947,7 +962,7 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "來源", "總覽"):
+            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "來源", "總覽", "節省"):
                 copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
                 try:
                     with open(copy, encoding="utf-8") as f:
@@ -1034,7 +1049,7 @@ if os.path.isdir(widget_dir):
         "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0], "agents": agent_counts(), "session_time": session_times(),
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
-        "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat()})
+        "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat(), "savings": read_savings()})
     with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     # Codex (OpenAI) usage from ~/.codex/sessions: counts only. A failure here must not stop the Claude export.
     cx = None

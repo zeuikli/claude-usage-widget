@@ -47,6 +47,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 | Claude Token 用量・費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
 | Claude Token 用量・Codex | Codex | 5 小時與每週額度（含重置時間）、今日 tokens、各模型速度與 API 估價。其他頁面只放與該頁內容對應的 Codex：額度頁有 Codex 兩個額度、用量頁有 Codex 每日 tokens、費用頁與速度頁把 Codex 模型併入各模型清單、紀錄頁多列 Codex session；鎖定畫面有 Codex 5 小時與每週（沒有 Codex 資料時都不顯示）。細節與限制見 [docs/codex-support.md](docs/codex-support.md) |
 | Claude Token 用量・來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac |
+| Claude Token 用量・節省 | Token 節省 | 起始 context 前後對照、200k 以上請求占比與分布、清除提醒次數、截圖占比、提醒門檻、子代理預設；彙總數字由 `mac/savings_snapshot.py` 產生，不含專案名稱。 |
 | Claude Token 用量・總覽 | 一頁總覽 | 額度圓環、等你／新回覆／執行中的數量、費用估價與最大用量來源放在同一頁（小：圓環與數量；中：圓環加四行重點；大：再加 session 列與費用卡） |
 | Claude Token 用量・洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
 | Claude Token 用量・背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功） |

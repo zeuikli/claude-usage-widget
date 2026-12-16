@@ -1771,6 +1771,82 @@
    ]
   }
  ],
+ "savings": {
+  "generated": "2026-12-16T21:00:00",
+  "days": 7,
+  "context": {
+   "requests": 10000,
+   "sessions": 40,
+   "buckets": [
+    [
+     "<100k",
+     1,
+     0
+    ],
+    [
+     "100–200k",
+     23,
+     15
+    ],
+    [
+     "200–300k",
+     47,
+     46
+    ],
+    [
+     "300–380k",
+     28,
+     37
+    ],
+    [
+     ">380k",
+     1,
+     2
+    ]
+   ]
+  },
+  "images": {
+   "count": 2500,
+   "big3_share": [
+    53,
+    62,
+    71
+   ]
+  },
+  "hygiene": {
+   "warn_pct": 35,
+   "hard_pct": 55,
+   "warn_hours": 10,
+   "hard_hours": 16,
+   "hard_compacts": 2
+  },
+  "subagent": {
+   "model": "sonnet",
+   "effort": "medium"
+  },
+  "disk": {
+   "free_gb": 600,
+   "claude_gb": 6.6
+  },
+  "recorded": {
+   "measured": "2026-12-16",
+   "start_tokens": {
+    "before": 80000,
+    "after": 60000
+   },
+   "instruction_kb": {
+    "before": 58.0,
+    "after": 18.0
+   },
+   "nags": {
+    "before": 50,
+    "after": 13
+   },
+   "free_gb": {
+    "before": 390
+   }
+  }
+ },
  "codex": {
   "generated": "@-1m",
   "speed_method": "synthetic",
