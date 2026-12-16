@@ -1,5 +1,10 @@
 # 更新紀錄
 
+## 2026.12.16.7
+
+- 整理：Claude 與 Codex 的接手提示共用的結尾（最後的指示、最後的回報、對帳提醒）抽成 `handoffTail`，畫面與複製出的文字不變。
+- 驗證：用 4 組輸入（無備份、有指示與回報、空指示、多筆指示）比對兩個提示共 8 段輸出，重構前後 SHA-256 相同；把共用段改一個字則雜湊不同。
+
 ## 2026.12.16.6
 
 - **doctor.sh 認得舊的排程名稱**：更早安裝的 Mac 用 `com.zeuik.claude-token-usage`／`com.zeuik.claude-heartbeat`，新名稱沒載入時 doctor 會退而檢查它們，不再誤報「背景匯出沒有載入」。用 `DOCTOR_EXPORT_LABEL`／`DOCTOR_HEARTBEAT_LABEL` 指定標籤時不會退回舊名稱。

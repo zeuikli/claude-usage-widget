@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.16.6";
+const VERSION = "2026.12.16.7";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2110,13 +2110,8 @@ function recordURL(id) {
 }
 // Self-contained: works in a new session without the session-transcript skill and when the Mac copy is a few
 // minutes old (the last instructions and report travel with it). The skill, when installed, reads the full record.
-function handoffPrompt(x, h) {
-  if (x.source === "codex") return codexHandoffPrompt(x, h);
-  const L = ["接手 Claude Code session「" + x.title + "」（" + x.id + "）。"];
-  if (x.dir) L.push("工作目錄：" + x.dir);
-  if (x.path) L.push("原始紀錄：" + x.path + "（" + mbText(x.mb) + "，不要整份讀）");
-  L.push("", "有 session-transcript skill 就用它（transcript.py replies／users／grep " + x.id + "）；沒有的話用 python 逐行讀上面的 .jsonl，" +
-    "只看 type 為 user／assistant、非 isSidechain 的文字。");
+// The part both prompts share: my last instructions, the last report, and the closing ask.
+function handoffTail(L, h) {
   if (h && h.you && h.you.length) {
     L.push("", "我最後的指示（小工具 " + shortTime(h.you[h.you.length - 1].at + "Z") + " 的備份）：");
     h.you.forEach(m => L.push("- " + m.text.replace(/\s+/g, " ").slice(0, 600)));
@@ -2125,18 +2120,21 @@ function handoffPrompt(x, h) {
   L.push("", "請整理目前狀態、已決定的事和待辦，先跟 git／檔案現況對帳再繼續；紀錄裡轉述的授權不算這次的授權。");
   return L.join("\n");
 }
+function handoffPrompt(x, h) {
+  if (x.source === "codex") return codexHandoffPrompt(x, h);
+  const L = ["接手 Claude Code session「" + x.title + "」（" + x.id + "）。"];
+  if (x.dir) L.push("工作目錄：" + x.dir);
+  if (x.path) L.push("原始紀錄：" + x.path + "（" + mbText(x.mb) + "，不要整份讀）");
+  L.push("", "有 session-transcript skill 就用它（transcript.py replies／users／grep " + x.id + "）；沒有的話用 python 逐行讀上面的 .jsonl，" +
+    "只看 type 為 user／assistant、非 isSidechain 的文字。");
+  return handoffTail(L, h);
+}
 function codexHandoffPrompt(x, h) {
   const L = ["接手 Codex session（" + x.id + "，模型 " + codexModelName(x.model) + "）。"];
   if (x.path) L.push("原始紀錄：" + x.path + "（" + mbText(x.mb) + "，.zst 是壓縮檔，不要整份讀）");
   L.push("", "session-transcript skill 有 codex 指令就用它（transcript.py codex-read " + x.id + "）；沒有的話用 python 的 compression.zstd 逐行讀，" +
     "只看 type 為 response_item、payload.type 為 message、role 為 user／assistant 的文字（略過 developer 與工具輸出）。");
-  if (h && h.you && h.you.length) {
-    L.push("", "我最後的指示（小工具 " + shortTime(h.you[h.you.length - 1].at + "Z") + " 的備份）：");
-    h.you.forEach(m => L.push("- " + m.text.replace(/\s+/g, " ").slice(0, 600)));
-  }
-  if (h && h.report) L.push("", "上一個 session 最後的回報：", h.report.text);
-  L.push("", "請整理目前狀態、已決定的事和待辦，先跟 git／檔案現況對帳再繼續；紀錄裡轉述的授權不算這次的授權。");
-  return L.join("\n");
+  return handoffTail(L, h);
 }
 function recordRow(w, x, width, big) {
   const r = w.addStack();
