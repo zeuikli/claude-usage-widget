@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.16.1";
+const VERSION = "2026.12.16.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1039,16 +1039,23 @@ function paceTile(parent, x, p, windowHours, width) {
   const bw = width - S(16, 20);
   addImg(s, paceBar(bw, limitPct(x), p, hex, 6), bw, 6);
   s.addSpacer(gap(4));
-  let sub = "夠用，會剩約 " + (100 - p) + "%";
+  let sub = "夠用，會剩約 " + (100 - p) + "%", sub2 = "";
   if (p >= 100) {
     const t = runOutAt(x, windowHours);
     if (t) {
+      // 「預計明天 09:25 用完」+「比重置早 19 小時」: a bare clock time does not say which day, or how bad it is.
       const df = new DateFormatter();
-      df.dateFormat = t - Date.now() < 86400000 ? "HH:mm" : "M/d HH:mm";
-      sub = "會在 " + df.string(t) + " 左右用完";
-    } else sub = "會在重置前用完";
+      df.dateFormat = "HH:mm";
+      const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+      const dn = Math.round((new Date(t).setHours(0, 0, 0, 0) - day0.getTime()) / 86400000);
+      const dayName = dn <= 0 ? "今天" : dn === 1 ? "明天" : dn === 2 ? "後天" : "週" + "日一二三四五六"[t.getDay()];
+      sub = "預計" + dayName + " " + df.string(t) + " 用完";
+      const early = (new Date(x.resets) - t) / 3600000;
+      if (early >= 1) sub2 = "比重置早 " + (early < 48 ? Math.round(early) + " 小時" : Math.floor(early / 24) + " 天 " + Math.round(early % 24) + " 小時");
+    } else sub = "預計重置前用完";
   }
   label(s, sub, S(9, 10), p >= 100 ? C.bad : C.dim);
+  if (sub2) label(s, sub2, S(9, 10), C.dim);
 }
 
 function limitsPage(w, d, family) {
