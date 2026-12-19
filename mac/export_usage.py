@@ -862,6 +862,7 @@ def live_sessions():
 # The phone's 「同步對話文字」 switch. It is a file that exists or not: under launchd, opening a file the phone wrote in
 # iCloud fails ("Resource deadlock avoided"), but checking that it exists works.
 TEXT_FLAG = "claude-usage-sync-text.flag"
+CODEX_TEXT_FLAG = "codex-usage-sync-text.flag"  # the Codex script has its own switch
 # The same switch kept on the Mac, so the backup does not depend on the phone: `touch ~/.claude/token-usage/sync-text.on`.
 MAC_TEXT_FLAG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync-text.on")
 
@@ -941,16 +942,22 @@ def tail_messages(tp, n=12, cap=1200, report_cap=4000):
 widget_dir = os.path.expanduser(os.environ.get(
     "USAGE_WIDGET_DIR", "~/Library/Mobile Documents/iCloud~dk~simonbs~Scriptable/Documents"))
 if os.path.isdir(widget_dir):
-    # If Scriptable was set up after install.sh ran, put the widget script there now (install.sh keeps a copy here).
-    script_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Claude Token 用量.js")
-    script_dst = os.path.join(widget_dir, "Claude Token 用量.js")
-    if os.path.exists(script_src) and not os.path.exists(script_dst):
-        import shutil
-        shutil.copyfile(script_src, script_dst)
-    # One copy per page, named "Claude Token 用量・<頁名>": in the widget's Script picker the user chooses the page
-    # instead of typing a Parameter. The copies follow the main script in iCloud (also after an in-app update),
-    # and are rewritten only when their content differs. USAGE_WIDGET_PAGE_SCRIPTS=0 turns this off.
-    if os.environ.get("USAGE_WIDGET_PAGE_SCRIPTS", "1") != "0":
+    # Two independent Scriptable scripts, each with its own data file: "Claude Token 用量" (claude-usage.json) and
+    # "Codex Token 用量" (codex-usage.json). If Scriptable was set up after install.sh ran, put each script there now
+    # (install.sh keeps a copy here). One copy per page, named "<script>・<頁名>": in the widget's Script picker the user
+    # chooses the page instead of typing a Parameter. The copies follow the main script in iCloud (also after an
+    # in-app update) and are rewritten only when their content differs. USAGE_WIDGET_PAGE_SCRIPTS=0 turns this off.
+    here = os.path.dirname(os.path.abspath(__file__))
+    CLAUDE_PAGES = ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "來源", "總覽", "節省")
+    CODEX_PAGES = ("額度", "紀錄")
+    for name, pages in (("Claude Token 用量", CLAUDE_PAGES), ("Codex Token 用量", CODEX_PAGES)):
+        script_src = os.path.join(here, name + ".js")
+        script_dst = os.path.join(widget_dir, name + ".js")
+        if os.path.exists(script_src) and not os.path.exists(script_dst):
+            import shutil
+            shutil.copyfile(script_src, script_dst)
+        if os.environ.get("USAGE_WIDGET_PAGE_SCRIPTS", "1") == "0":
+            continue
         main_code = None
         for src in (script_dst, script_src):
             try:
@@ -962,8 +969,8 @@ if os.path.isdir(widget_dir):
             except OSError:
                 pass
         if main_code:
-            for page in ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "Codex", "來源", "總覽", "節省"):
-                copy = os.path.join(widget_dir, "Claude Token 用量・%s.js" % page)
+            for page in pages:
+                copy = os.path.join(widget_dir, "%s・%s.js" % (name, page))
                 try:
                     with open(copy, encoding="utf-8") as f:
                         if f.read() == main_code:
@@ -972,6 +979,10 @@ if os.path.isdir(widget_dir):
                     pass
                 with open(copy, "w", encoding="utf-8") as f:
                     f.write(main_code)
+    # The Claude script no longer has a Codex page; the copy an earlier version made would only show the usage page.
+    old_copy = os.path.join(widget_dir, "Claude Token 用量・Codex.js")
+    if os.path.exists(old_copy):
+        os.remove(old_copy)
     today = now.date()
     def total(lo, hi):
         t = [0, 0, 0, 0, 0]
@@ -1051,25 +1062,26 @@ if os.path.isdir(widget_dir):
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat(), "savings": read_savings()})
     with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
+    codex_with_text = os.path.exists(os.path.join(widget_dir, CODEX_TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     # Codex (OpenAI) usage from ~/.codex/sessions: counts only. A failure here must not stop the Claude export.
     cx = None
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import codex_usage
         cx = codex_usage.collect(now, fetch_prices=os.environ.get("USAGE_WIDGET_PRICE_FETCH", "1") != "0")
-        if cx:
-            summary["codex"] = cx
     except Exception as e:
         print("codex export failed:", repr(e)[:200], file=sys.stderr)
     summary["transcripts"], transcript_text = transcript_sizes(with_text)
     summary["transcript_text"] = with_text
-    # Codex conversation text follows the same switch (off by default): only the 8 newest Codex sessions, text only.
-    if with_text and cx:
+    # Codex has its own files (codex-usage.json, codex-transcripts.json) read by its own Scriptable script; nothing
+    # about it goes into claude-usage.json. Its own text switch (off by default; the Mac-side sync-text.on covers both): the 8 newest Codex sessions, text only.
+    codex_text = {}
+    if codex_with_text and cx:
         for x in cx.get("sessions", [])[:8]:
             try:
                 tm = codex_usage.tail_messages(x["path"])
                 if tm:
-                    transcript_text[x["id"]] = tm
+                    codex_text[x["id"]] = tm
             except Exception as e:  # noqa: BLE001
                 print("codex text:", x["id"], repr(e)[:120], file=sys.stderr)
     # Conversation text only when the phone asked for it; otherwise remove an earlier copy.
@@ -1087,5 +1099,21 @@ if os.path.isdir(widget_dir):
     signal.alarm(120)
     with open(os.path.join(widget_dir, "claude-usage.json"), "w") as f:
         json.dump(summary, f, ensure_ascii=False)
+    signal.alarm(0)
+    # Codex: its own file, written only when there is Codex data; an old copy is removed when there is none.
+    cx_path = os.path.join(widget_dir, "codex-usage.json")
+    cx_text_path = os.path.join(widget_dir, "codex-transcripts.json")
+    signal.alarm(120)
+    if cx:
+        with open(cx_path, "w") as f:
+            json.dump({"generated": summary["generated"], "heartbeat": summary.get("heartbeat"), "codex": cx,
+                       "transcript_text": codex_with_text}, f, ensure_ascii=False)
+    elif os.path.exists(cx_path):
+        os.remove(cx_path)
+    if codex_with_text and cx:
+        with open(cx_text_path, "w") as f:
+            json.dump({"generated": now.isoformat(timespec="seconds"), "sessions": codex_text}, f, ensure_ascii=False)
+    elif os.path.exists(cx_text_path):
+        os.remove(cx_text_path)
     signal.alarm(0)
 print(out, len(rows), "rows", len(seen), "replies", "generated", now.isoformat(timespec="seconds"))

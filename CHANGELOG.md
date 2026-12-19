@@ -1,5 +1,13 @@
 # 更新紀錄
 
+## 2026.12.19.1
+
+- **Claude 與 Codex 拆成兩個獨立的 Scriptable 腳本**：「Claude Token 用量」只讀 `claude-usage.json`，程式碼與資料都不再有 Codex；新的「Codex Token 用量」只讀 `codex-usage.json`（另有「・額度」「・紀錄」副本）。兩者設定、狀態、對話文字檔與開關各自獨立。
+- **行為變更**：Claude 的額度頁、用量頁、費用頁、速度頁、紀錄頁、鎖定畫面、設定頁與 Siri 摘要不再合併顯示 Codex；原本的「Claude Token 用量・Codex」副本會由 Mac 刪除，改用「Codex Token 用量」。
+- 匯出器分開寫 `claude-usage.json`、`codex-usage.json`、`claude-transcripts.json`、`codex-transcripts.json`；沒有 Codex 資料時 `codex-usage.json` 不存在。`install.sh` 與 `doctor.sh` 認得兩個腳本。
+- 新增 `tools/build_codex_script.py`、`tools/codex_parts.js`：Codex 腳本的繪圖共用部分由 Claude 腳本切出，改了共用繪圖後重跑即可。
+- 驗證：在預覽用沒有 Codex 的樣本，新舊 Claude 腳本的 17 頁×3 尺寸文字逐行相同（694 行、0 差異）；對照組（舊腳本＋含 Codex 的樣本）有 664 行不同，證明比對有效。Codex 腳本在預覽渲染額度、Codex、紀錄三頁、鎖定畫面三種版型與設定頁，無超出邊界。
+
 ## 2026.12.16.7
 
 - 整理：Claude 與 Codex 的接手提示共用的結尾（最後的指示、最後的回報、對帳提醒）抽成 `handoffTail`，畫面與複製出的文字不變。
