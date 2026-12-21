@@ -757,6 +757,243 @@ function codexRecordsPage(w, d, family) {
   w.addSpacer();
   if (big) label(w, "點一列取回那個 session 的紀錄", 9, C.dim);
 }
+function codexOverviewPage(w, d, family) {
+  if (!hasCodex(d)) return oldData(w, "Codex 總覽", d, "還沒有 Codex 資料");
+  const cx = d.codex, t = cx.tokens || {}, main = codexMain(d);
+  header(w, d, "Codex 總覽");
+  w.addSpacer(gap(6));
+  if (family === "small") {
+    label(w, "今日實際 Tokens", 9, C.dim, "bold");
+    label(w, fmt((t.today && t.today.actual) || 0), 26, C.actual, "round");
+    w.addSpacer();
+    label(w, "7 天 " + fmt((t.last7 && t.last7.actual) || 0), 10, C.text);
+    if (main) label(w, codexModelName(main.model) + " " + codexSpeedText(main), 9, C.dim);
+    return;
+  }
+  const big = family === "large";
+  const row = w.addStack();
+  row.spacing = gap(8);
+  const cards = [
+    ["今日實際", fmt((t.today && t.today.actual) || 0), "30 天 " + fmt((t.last30 && t.last30.actual) || 0), C.actual],
+    ["7 天實際", fmt((t.last7 && t.last7.actual) || 0), main ? codexModelName(main.model) : "—", C.cache],
+  ];
+  if (big) cards.push(["30 天估價", codexMoney(codexCost(d, "last30")), "API 等效", C.good]);
+  cards.forEach(([k, v, sub, col]) => {
+    const c = row.addStack();
+    c.layoutVertically();
+    c.backgroundColor = C.card;
+    c.cornerRadius = 10;
+    c.setPadding(7, 9, 7, 9);
+    label(c, k, 9, C.dim, "bold");
+    label(c, v, big ? 20 : 18, col, "round");
+    label(c, sub, 8, C.dim);
+  });
+  w.addSpacer(gap(8));
+  const list = (cx.models || []).filter(m => m.last30 && m.last30.actual > 0)
+    .sort((a, b) => b.last30.actual - a.last30.actual).slice(0, big ? 6 : 3);
+  const maxV = Math.max(1, ...list.map(m => m.last30.actual));
+  const cw = contentWidth();
+  label(w, "各模型近 30 天實際 Tokens", 9, C.dim, "bold");
+  w.addSpacer(gap(4));
+  list.forEach((m, i) => {
+    const r = w.addStack();
+    r.centerAlignContent();
+    label(r, codexModelName(m.model), 10, i === 0 ? C.text : C.dim, i === 0 ? "bold" : undefined).size = new Size(106, 0);
+    r.addSpacer();
+    const frac = Math.max(0.04, m.last30.actual / maxV);
+    const barBox = r.addStack();
+    barBox.size = new Size(Math.max(40, cw - 190), 6);
+    barBox.backgroundColor = C.track;
+    barBox.cornerRadius = 3;
+    const fill = barBox.addStack();
+    fill.size = new Size(Math.max(6, Math.round((cw - 190) * frac)), 6);
+    fill.backgroundColor = i === 0 ? C.actual : i === 1 ? C.cache : C.good;
+    fill.cornerRadius = 3;
+    barBox.addSpacer();
+    r.addSpacer(gap(6));
+    label(r, fmt(m.last30.actual), 10, C.text, "bold").size = new Size(64, 0);
+    w.addSpacer(gap(big ? 5 : 3));
+  });
+  w.addSpacer();
+  label(w, "Codex・近 30 天統計", 8, C.dim);
+}
+function codexSpeedPage(w, d, family) {
+  if (!hasCodex(d)) return oldData(w, "Codex 速度", d, "還沒有 Codex 資料");
+  const list = (d.codex.models || []).filter(m => m.speed && m.speed.p50 > 0)
+    .sort((a, b) => b.speed.n - a.speed.n);
+  header(w, d, "Codex 速度");
+  w.addSpacer(gap(6));
+  if (family === "small") {
+    const m = list[0];
+    if (!m) { label(w, "還沒有速度樣本", 11, C.dim); w.addSpacer(); return; }
+    label(w, codexModelName(m.model), 10, C.dim, "bold");
+    const r = w.addStack();
+    r.bottomAlignContent();
+    label(r, String(Math.round(m.speed.p50)), 30, C.text, "round");
+    r.addSpacer(3);
+    label(r, "tok/s", 10, C.actual, "bold");
+    w.addSpacer();
+    label(w, "中位數 p50・n=" + m.speed.n, 9, C.dim);
+    return;
+  }
+  const big = family === "large", cw = contentWidth();
+  const maxS = Math.max(1, ...list.map(m => m.speed.p50));
+  label(w, "各模型生成速度（p50 tok/s・含 TTFT 與推論）", 9, C.dim, "bold");
+  w.addSpacer(gap(4));
+  list.slice(0, big ? 8 : 4).forEach((m, i) => {
+    const r = w.addStack();
+    r.centerAlignContent();
+    label(r, codexModelName(m.model), 10, i === 0 ? C.text : C.dim, i === 0 ? "bold" : undefined).size = new Size(106, 0);
+    r.addSpacer();
+    const bw = Math.max(40, cw - (big ? 210 : 170));
+    const barBox = r.addStack();
+    barBox.size = new Size(bw, 6);
+    barBox.backgroundColor = C.track;
+    barBox.cornerRadius = 3;
+    const fill = barBox.addStack();
+    fill.size = new Size(Math.max(6, Math.round(bw * (m.speed.p50 / maxS))), 6);
+    fill.backgroundColor = i === 0 ? C.actual : i === 1 ? C.cache : C.good;
+    fill.cornerRadius = 3;
+    barBox.addSpacer();
+    r.addSpacer(gap(6));
+    label(r, Math.round(m.speed.p50) + " tok/s", 10, C.text, "bold").size = new Size(56, 0);
+    if (big) label(r, "n=" + m.speed.n, 8, C.dim).size = new Size(36, 0);
+    w.addSpacer(gap(big ? 6 : 4));
+  });
+  w.addSpacer();
+  label(w, "統計條件：output ≥ 100 tok、1–600 s", 8, C.dim);
+}
+function codexCostPage(w, d, family) {
+  if (!hasCodex(d)) return oldData(w, "Codex 費用", d, "還沒有 Codex 資料");
+  header(w, d, "Codex 費用");
+  w.addSpacer(gap(6));
+  const cToday = codexCost(d, "today"), c7 = codexCost(d, "last7"), c30 = codexCost(d, "last30");
+  if (family === "small") {
+    label(w, "30 天 API 等效", 9, C.dim, "bold");
+    label(w, codexMoney(c30), 28, C.good, "round");
+    w.addSpacer();
+    label(w, "今日 " + codexMoney(cToday) + "・7 天 " + codexMoney(c7), 9, C.dim);
+    return;
+  }
+  const big = family === "large";
+  const row = w.addStack();
+  row.spacing = gap(8);
+  [["今日", codexMoney(cToday), C.actual], ["近 7 天", codexMoney(c7), C.cache], ["近 30 天", codexMoney(c30), C.good]]
+    .forEach(([k, v, col]) => {
+      const c = row.addStack();
+      c.layoutVertically();
+      c.backgroundColor = C.card;
+      c.cornerRadius = 10;
+      c.setPadding(7, 9, 7, 9);
+      label(c, k, 9, C.dim, "bold");
+      label(c, v, big ? 20 : 17, col, "round");
+    });
+  w.addSpacer(gap(8));
+  const list = (d.codex.models || []).filter(m => m.cost && m.cost.last30 > 0)
+    .sort((a, b) => b.cost.last30 - a.cost.last30).slice(0, big ? 7 : 3);
+  label(w, "各模型近 30 天估價（OpenAI API 牌價估算）", 9, C.dim, "bold");
+  w.addSpacer(gap(4));
+  list.forEach((m, i) => {
+    const r = w.addStack();
+    r.centerAlignContent();
+    label(r, codexModelName(m.model), 10, i === 0 ? C.text : C.dim, i === 0 ? "bold" : undefined);
+    r.addSpacer();
+    label(r, codexMoney(m.cost.last30), 10, C.text, "bold");
+    w.addSpacer(gap(big ? 5 : 3));
+  });
+  w.addSpacer();
+  label(w, "訂閱制不按 token 計費，此為 API 等效估算", 8, C.dim);
+}
+function codexCalendarPage(w, d, family) {
+  if (!hasCodex(d)) return oldData(w, "Codex 日曆", d, "還沒有 Codex 資料");
+  header(w, d, "Codex 日曆");
+  w.addSpacer(gap(6));
+  const daily = (d.codex.daily_actual || {});
+  const keys = Array.isArray(daily) ? daily.map(x => x[0]) : Object.keys(daily).sort();
+  const valOf = k => Array.isArray(daily) ? ((daily.find(x => x[0] === k) || [0, 0])[1]) : (daily[k] || 0);
+  const tail = keys.slice(-(family === "large" ? 14 : 7));
+  if (family === "small") {
+    const last = tail[tail.length - 1];
+    label(w, "最近活躍日", 9, C.dim, "bold");
+    label(w, last ? md(last) : "—", 24, C.cache, "round");
+    w.addSpacer();
+    label(w, last ? fmt(valOf(last)) + " tok" : "尚無資料", 10, C.text);
+    return;
+  }
+  const maxV = Math.max(1, ...tail.map(valOf));
+  const big = family === "large";
+  label(w, "近 " + tail.length + " 天實際 Tokens", 9, C.dim, "bold");
+  w.addSpacer(gap(8));
+  const chart = w.addStack();
+  chart.bottomAlignContent();
+  chart.spacing = gap(big ? 4 : 6);
+  const colW = Math.max(12, Math.floor((contentWidth() - (tail.length - 1) * gap(big ? 4 : 6)) / Math.max(1, tail.length)));
+  tail.forEach((k, i) => {
+    const v = valOf(k);
+    const col = chart.addStack();
+    col.layoutVertically();
+    col.centerAlignContent();
+    const h = Math.max(4, Math.round((v / maxV) * (big ? 96 : 56)));
+    const pill = col.addStack();
+    pill.size = new Size(colW, h);
+    pill.cornerRadius = 3;
+    pill.backgroundColor = i === tail.length - 1 ? C.actual : C.cache;
+    col.addSpacer(3);
+    if (!big || i % 2 === 0 || i === tail.length - 1) label(col, md(k), 7, C.dim);
+    else label(col, " ", 7, C.dim);
+  });
+  w.addSpacer();
+  label(w, "共 " + keys.length + " 天有 Codex 紀錄", 8, C.dim);
+}
+function codexInsightsPage(w, d, family) {
+  if (!hasCodex(d)) return oldData(w, "Codex 洞察", d, "還沒有 Codex 資料");
+  const t30 = (d.codex.tokens && d.codex.tokens.last30) || {};
+  const inp = t30.input || 0, cached = t30.cached || 0, out = t30.output || 0, reas = t30.reasoning || 0;
+  const hit = inp > 0 ? Math.round((cached / inp) * 100) : 0;
+  const reasPct = out > 0 ? Math.round((reas / out) * 100) : 0;
+  header(w, d, "Codex 洞察");
+  w.addSpacer(gap(6));
+  if (family === "small") {
+    label(w, "快取命中率", 9, C.dim, "bold");
+    label(w, hit + "%", 30, C.cache, "round");
+    w.addSpacer();
+    label(w, "推論佔輸出 " + reasPct + "%", 10, C.text);
+    label(w, (t30.responses || 0) + " 次回覆", 9, C.dim);
+    return;
+  }
+  const big = family === "large";
+  const row = w.addStack();
+  row.spacing = gap(8);
+  [["快取命中率", hit + "%", C.cache], ["推論佔輸出", reasPct + "%", C.actual], ["回覆數", num(t30.responses || 0), C.good]]
+    .slice(0, big ? 3 : 2).forEach(([k, v, col]) => {
+      const c = row.addStack();
+      c.layoutVertically();
+      c.backgroundColor = C.card;
+      c.cornerRadius = 10;
+      c.setPadding(7, 9, 7, 9);
+      label(c, k, 9, C.dim, "bold");
+      label(c, v, big ? 20 : 18, col, "round");
+    });
+  w.addSpacer(gap(8));
+  label(w, "30 天輸入 " + fmt(inp) + "（快取 " + fmt(cached) + "）", 10, C.text);
+  label(w, "30 天輸出 " + fmt(out) + "（推論 " + fmt(reas) + "）", 10, C.dim);
+  if (big) {
+    w.addSpacer(gap(6));
+    const models = (d.codex.models || []).filter(m => m.last30 && m.last30.responses > 0)
+      .sort((a, b) => b.last30.responses - a.last30.responses).slice(0, 5);
+    label(w, "主力模型回覆分佈", 9, C.dim, "bold");
+    w.addSpacer(gap(3));
+    models.forEach(m => {
+      const r = w.addStack();
+      label(r, codexModelName(m.model), 10, C.text);
+      r.addSpacer();
+      label(r, num(m.last30.responses) + " 次・" + codexSpeedText(m), 9, C.dim);
+      w.addSpacer(gap(2));
+    });
+  }
+  w.addSpacer();
+  label(w, "近 30 天聚合統計", 8, C.dim);
+}
 function lockPage(w, d, family) {
   w.setPadding(0, 0, 0, 0);  // iOS draws no widget background on the lock screen
   w.url = "scriptable:///run/" + encodeURIComponent(MAIN_SCRIPT);
@@ -987,7 +1224,15 @@ async function settingsPage(data) {
 }
 
 // ---------- 主程式 ----------
-const PAGES = [["Codex", codexPage], ["額度", codexLimitsPage], ["紀錄", codexRecordsPage]];
+const PAGES = [
+  ["總覽", codexOverviewPage],
+  ["額度", codexLimitsPage],
+  ["速度", codexSpeedPage],
+  ["費用", codexCostPage],
+  ["日曆", codexCalendarPage],
+  ["洞察", codexInsightsPage],
+  ["紀錄", codexRecordsPage],
+];
 // Page copies made by the Mac are named "Codex Token 用量・<頁名>", so they pick their page from their own name.
 function pageFromName() {
   const n = String(Script.name() || "");
@@ -996,7 +1241,12 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("總覽") || p.includes("overview")) return codexOverviewPage;
   if (p.includes("額度") || p.includes("limit")) return codexLimitsPage;
+  if (p.includes("速度") || p.includes("speed") || p.includes("tok")) return codexSpeedPage;
+  if (p.includes("費用") || p.includes("cost") || p.includes("price")) return codexCostPage;
+  if (p.includes("日曆") || p.includes("calendar") || p.includes("cal")) return codexCalendarPage;
+  if (p.includes("洞察") || p.includes("insight")) return codexInsightsPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("session")) return codexRecordsPage;
   return codexPage;
 }

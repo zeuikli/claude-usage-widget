@@ -36,7 +36,13 @@ cp "$HERE/skills/session-transcript/scripts/transcript.py" "$HOME/.claude/skills
 # 小工具腳本放進 Scriptable 的 iCloud 資料夾（要先在 iPhone 裝 Scriptable 並開過一次）。
 if [ -d "$SCRIPTABLE" ]; then
   cp "$HERE/ios/Claude Token 用量.js" "$HERE/ios/Codex Token 用量.js" "$HERE/ios/Antigravity Token 用量.js" "$SCRIPTABLE/"
-  echo "已把小工具腳本放進 Scriptable 的 iCloud 資料夾。"
+  for p in 總覽 額度 速度 費用 日曆 洞察 紀錄; do
+    cp "$HERE/ios/Codex Token 用量.js" "$SCRIPTABLE/Codex Token 用量・${p}.js"
+  done
+  for p in 總覽 速度 日曆 洞察; do
+    cp "$HERE/ios/Antigravity Token 用量.js" "$SCRIPTABLE/Antigravity Token 用量・${p}.js"
+  done
+  echo "已把小工具腳本與各頁命名副本放進 Scriptable 的 iCloud 資料夾。"
 else
   echo "還沒有 Scriptable 的 iCloud 資料夾：請在 iPhone 安裝 Scriptable、打開一次並允許 iCloud。"
   echo "資料夾出現後，背景匯出會在 5 分鐘內自動放好小工具腳本，不用重跑本腳本。"
