@@ -149,7 +149,7 @@ function codexOverviewPage(w, d, family) {
     ["今日實際", fmt((t.today && t.today.actual) || 0), "30 天 " + fmt((t.last30 && t.last30.actual) || 0), C.actual],
     ["7 天實際", fmt((t.last7 && t.last7.actual) || 0), main ? codexModelName(main.model) : "—", C.cache],
   ];
-  if (big) cards.push(["30 天估價", codexMoney(codexCost(d, "last30")), "API 等效", C.good]);
+  if (big) cards.push(["30 天估價", codexCost(d, "last30") || "—", "API 等效", C.good]);
   cards.forEach(([k, v, sub, col]) => {
     const c = row.addStack();
     c.layoutVertically();

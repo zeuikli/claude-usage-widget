@@ -1,352 +1,101 @@
 {
- "generated": "2026-11-27T01:19:15+08:00",
+ "generated": "2026-12-21T10:31:49+08:00",
  "heartbeat": {
-  "beat": "2026-11-27T01:18:45+08:00",
+  "beat": "2026-12-21T10:31:45+08:00",
   "app_running": true,
   "reopened": false,
-  "session_procs": 6,
+  "session_procs": 0,
   "rc_serve": true,
   "online": true,
   "keep_awake": true,
   "keep_awake_expected": true,
   "on_ac": true,
   "paused": false,
-  "beats": 32,
-  "since": "2026-11-26T01:21:15+08:00",
+  "beats": 35143,
+  "since": "2026-11-26T22:27:12+08:00",
   "events": [
    [
-    "2026-11-26T22:21:15+08:00",
-    "Mac 醒來（中斷 42 分鐘）"
+    "2026-12-17T17:57:34+08:00",
+    "Mac 醒來（中斷 8 分鐘）"
+   ],
+   [
+    "2026-12-21T07:46:21+08:00",
+    "Mac 醒來（中斷 11 分鐘）"
+   ],
+   [
+    "2026-12-21T07:46:21+08:00",
+    "Claude 沒開，已在背景重新打開"
+   ],
+   [
+    "2026-12-21T07:46:21+08:00",
+    "連不到 Anthropic"
+   ],
+   [
+    "2026-12-21T07:47:22+08:00",
+    "網路恢復"
    ]
   ]
  },
  "codex": {
-  "generated": "2026-11-27T01:19:15+08:00",
-  "speed_method": "synthetic sample",
-  "price_source": "official",
+  "generated": "2026-12-21T10:31:49+08:00",
+  "speed_method": "output_tokens / (token_usage_record time - latest triggering line before it); output>=100, 1..600 s; p50",
+  "price_source": "cache",
   "prices": {
-   "source": "official"
+   "source": "cache",
+   "url": "https://developers.openai.com/api/docs/pricing.md",
+   "fetched": "2026-12-21T00:05:59+08:00",
+   "error": null,
+   "note": "Estimate at OpenAI API list prices; with a ChatGPT plan Codex is not billed per token."
   },
-  "unpriced_models": [
-   "gpt-example-unlisted"
-  ],
+  "scan": {
+   "files": 300,
+   "parsed": 0,
+   "pending": 0,
+   "zstd_missing": 0
+  },
+  "unpriced_models": [],
   "tokens": {
    "today": {
-    "input": 4325000,
-    "cached": 3756000,
-    "output": 31700,
-    "reasoning": 8150,
-    "total": 4356700,
-    "actual": 600700,
-    "responses": 69
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "reasoning": 0,
+    "total": 0,
+    "actual": 0,
+    "responses": 0
    },
    "last7": {
-    "input": 16800000,
-    "cached": 14900000,
-    "output": 150000,
-    "reasoning": 37000,
-    "total": 16950000,
-    "actual": 2050000,
-    "responses": 290
+    "input": 0,
+    "cached": 0,
+    "output": 0,
+    "reasoning": 0,
+    "total": 0,
+    "actual": 0,
+    "responses": 0
    },
    "last30": {
-    "input": 265300000,
-    "cached": 259000000,
-    "output": 812000,
-    "reasoning": 258000,
-    "total": 266112000,
-    "actual": 7112000,
-    "responses": 2033
+    "input": 902651013,
+    "cached": 881257984,
+    "output": 2113661,
+    "reasoning": 549786,
+    "total": 904764674,
+    "actual": 23506690,
+    "responses": 7625
    }
   },
   "cost_usd": {
-   "today": 1.05,
-   "last7": 3.66,
-   "last30": 27.43
+   "today": 0.0,
+   "last7": 0.0,
+   "last30": 47.4888
   },
-  "daily_cost": [],
-  "models": [
-   {
-    "model": "gpt-6.1-terra",
-    "today": {
-     "input": 2400000,
-     "cached": 2100000,
-     "output": 21000,
-     "reasoning": 4000,
-     "total": 2421000,
-     "actual": 321000,
-     "responses": 41
-    },
-    "last7": {
-     "input": 9800000,
-     "cached": 8700000,
-     "output": 98000,
-     "reasoning": 21000,
-     "total": 9898000,
-     "actual": 1198000,
-     "responses": 160
-    },
-    "last30": {
-     "input": 177000000,
-     "cached": 175000000,
-     "output": 380000,
-     "reasoning": 86000,
-     "total": 177380000,
-     "actual": 2380000,
-     "responses": 1187
-    },
-    "priced": true,
-    "cost": {
-     "today": 0.31,
-     "last7": 1.2,
-     "last30": 16.53
-    },
-    "speed": {
-     "p50": 32.1,
-     "n": 915
-    }
-   },
-   {
-    "model": "gpt-6.1-sol",
-    "today": {
-     "input": 1870000,
-     "cached": 1630000,
-     "output": 9300,
-     "reasoning": 3500,
-     "total": 1879300,
-     "actual": 249300,
-     "responses": 26
-    },
-    "last7": {
-     "input": 6100000,
-     "cached": 5500000,
-     "output": 40000,
-     "reasoning": 12000,
-     "total": 6140000,
-     "actual": 640000,
-     "responses": 90
-    },
-    "last30": {
-     "input": 44000000,
-     "cached": 42500000,
-     "output": 288000,
-     "reasoning": 88000,
-     "total": 44288000,
-     "actual": 1788000,
-     "responses": 485
-    },
-    "priced": true,
-    "cost": {
-     "today": 0.74,
-     "last7": 2.4,
-     "last30": 10.14
-    },
-    "speed": {
-     "p50": 33.2,
-     "n": 425
-    }
-   },
-   {
-    "model": "gpt-6-luna",
-    "today": {
-     "input": 55000,
-     "cached": 26000,
-     "output": 1400,
-     "reasoning": 650,
-     "total": 56400,
-     "actual": 30400,
-     "responses": 2
-    },
-    "last7": {
-     "input": 900000,
-     "cached": 700000,
-     "output": 12000,
-     "reasoning": 4000,
-     "total": 912000,
-     "actual": 212000,
-     "responses": 40
-    },
-    "last30": {
-     "input": 44000000,
-     "cached": 41300000,
-     "output": 142000,
-     "reasoning": 84000,
-     "total": 44142000,
-     "actual": 2842000,
-     "responses": 356
-    },
-    "priced": true,
-    "cost": {
-     "today": 0.004,
-     "last7": 0.06,
-     "last30": 0.76
-    },
-    "speed": {
-     "p50": 32.4,
-     "n": 268
-    }
-   },
-   {
-    "model": "gpt-example-unlisted",
-    "today": {
-     "input": 0,
-     "cached": 0,
-     "output": 0,
-     "reasoning": 0,
-     "total": 0,
-     "actual": 0,
-     "responses": 0
-    },
-    "last7": {
-     "input": 0,
-     "cached": 0,
-     "output": 0,
-     "reasoning": 0,
-     "total": 0,
-     "actual": 0,
-     "responses": 0
-    },
-    "last30": {
-     "input": 300000,
-     "cached": 0,
-     "output": 2000,
-     "reasoning": 0,
-     "total": 302000,
-     "actual": 302000,
-     "responses": 5
-    },
-    "priced": false,
-    "cost": {
-     "today": null,
-     "last7": null,
-     "last30": null
-    },
-    "speed": null
-   }
-  ],
-  "limits": {
-   "as_of": "2026-11-27T01:19:15+08:00",
-   "five_hour": {
-    "percent": 9.0,
-    "window_minutes": 300,
-    "resets": "2026-12-08T04:00:00+08:00",
-    "expired": false
-   },
-   "weekly": {
-    "percent": 1.0,
-    "window_minutes": 10080,
-    "resets": "2026-12-13T09:00:00+08:00",
-    "expired": false
-   }
-  },
-  "daily_actual": [
-   [
-    "2026-10-28",
-    150000
-   ],
-   [
-    "2026-10-29",
-    2500000
-   ],
-   [
-    "2026-10-30",
-    2500000
-   ],
-   [
-    "2026-10-31",
-    150000
-   ],
-   [
-    "2026-11-01",
-    420000
-   ],
-   [
-    "2026-11-02",
-    2500000
-   ],
-   [
-    "2026-11-03",
-    900000
-   ],
-   [
-    "2026-11-04",
-    2500000
-   ],
-   [
-    "2026-11-05",
-    0
-   ],
-   [
-    "2026-11-06",
-    2500000
-   ],
-   [
-    "2026-11-07",
-    0
-   ],
-   [
-    "2026-11-08",
-    900000
-   ],
-   [
-    "2026-11-09",
-    420000
-   ],
-   [
-    "2026-11-10",
-    2500000
-   ],
-   [
-    "2026-11-11",
-    150000
-   ],
-   [
-    "2026-11-12",
-    150000
-   ],
-   [
-    "2026-11-13",
-    900000
-   ],
-   [
-    "2026-11-14",
-    2500000
-   ],
-   [
-    "2026-11-15",
-    2500000
-   ],
-   [
-    "2026-11-16",
-    900000
-   ],
-   [
-    "2026-11-17",
-    900000
-   ],
-   [
-    "2026-11-18",
-    150000
-   ],
-   [
-    "2026-11-19",
-    150000
-   ],
-   [
-    "2026-11-20",
-    150000
-   ],
-   [
-    "2026-11-21",
-    2500000
-   ],
+  "daily_cost": [
    [
     "2026-11-22",
-    900000
+    0
    ],
    [
     "2026-11-23",
-    0
+    2.607
    ],
    [
     "2026-11-24",
@@ -354,42 +103,619 @@
    ],
    [
     "2026-11-25",
-    150000
+    0
    ],
    [
     "2026-11-26",
-    2500000
+    0
+   ],
+   [
+    "2026-11-27",
+    0
+   ],
+   [
+    "2026-11-28",
+    0
+   ],
+   [
+    "2026-11-29",
+    0
+   ],
+   [
+    "2026-11-30",
+    0
+   ],
+   [
+    "2026-12-01",
+    0
+   ],
+   [
+    "2026-12-02",
+    0
+   ],
+   [
+    "2026-12-03",
+    0
+   ],
+   [
+    "2026-12-04",
+    0
+   ],
+   [
+    "2026-12-05",
+    0
+   ],
+   [
+    "2026-12-06",
+    0
+   ],
+   [
+    "2026-12-07",
+    1.5383
+   ],
+   [
+    "2026-12-08",
+    24.5027
+   ],
+   [
+    "2026-12-09",
+    0
+   ],
+   [
+    "2026-12-10",
+    0.0629
+   ],
+   [
+    "2026-12-11",
+    1.8785
+   ],
+   [
+    "2026-12-12",
+    0
+   ],
+   [
+    "2026-12-13",
+    3.358
+   ],
+   [
+    "2026-12-14",
+    13.5415
+   ],
+   [
+    "2026-12-15",
+    0
+   ],
+   [
+    "2026-12-16",
+    0
+   ],
+   [
+    "2026-12-17",
+    0
+   ],
+   [
+    "2026-12-18",
+    0
+   ],
+   [
+    "2026-12-19",
+    0
+   ],
+   [
+    "2026-12-20",
+    0
+   ],
+   [
+    "2026-12-21",
+    0
    ]
+  ],
+  "daily_actual": [
+   [
+    "2026-11-22",
+    0
+   ],
+   [
+    "2026-11-23",
+    436153
+   ],
+   [
+    "2026-11-24",
+    0
+   ],
+   [
+    "2026-11-25",
+    0
+   ],
+   [
+    "2026-11-26",
+    0
+   ],
+   [
+    "2026-11-27",
+    0
+   ],
+   [
+    "2026-11-28",
+    0
+   ],
+   [
+    "2026-11-29",
+    0
+   ],
+   [
+    "2026-11-30",
+    0
+   ],
+   [
+    "2026-12-01",
+    0
+   ],
+   [
+    "2026-12-02",
+    0
+   ],
+   [
+    "2026-12-03",
+    0
+   ],
+   [
+    "2026-12-04",
+    0
+   ],
+   [
+    "2026-12-05",
+    0
+   ],
+   [
+    "2026-12-06",
+    0
+   ],
+   [
+    "2026-12-07",
+    697789
+   ],
+   [
+    "2026-12-08",
+    11926352
+   ],
+   [
+    "2026-12-09",
+    0
+   ],
+   [
+    "2026-12-10",
+    438826
+   ],
+   [
+    "2026-12-11",
+    168248
+   ],
+   [
+    "2026-12-12",
+    0
+   ],
+   [
+    "2026-12-13",
+    4356563
+   ],
+   [
+    "2026-12-14",
+    5482759
+   ],
+   [
+    "2026-12-15",
+    0
+   ],
+   [
+    "2026-12-16",
+    0
+   ],
+   [
+    "2026-12-17",
+    0
+   ],
+   [
+    "2026-12-18",
+    0
+   ],
+   [
+    "2026-12-19",
+    0
+   ],
+   [
+    "2026-12-20",
+    0
+   ],
+   [
+    "2026-12-21",
+    0
+   ]
+  ],
+  "models": [
+   {
+    "model": "gpt-6-luna",
+    "today": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last7": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last30": {
+     "input": 683908714,
+     "cached": 675612800,
+     "output": 1171078,
+     "reasoning": 407259,
+     "total": 685079792,
+     "actual": 9466992,
+     "responses": 4751
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.0,
+     "last7": 0.0,
+     "last30": 8.1713
+    },
+    "speed": {
+     "p50": 41.9,
+     "n": 2894
+    }
+   },
+   {
+    "model": "gpt-6.1-terra",
+    "today": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last7": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last30": {
+     "input": 185346522,
+     "cached": 174956928,
+     "output": 806836,
+     "reasoning": 117472,
+     "total": 186153358,
+     "actual": 11196430,
+     "responses": 2562
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.0,
+     "last7": 0.0,
+     "last30": 23.1716
+    },
+    "speed": {
+     "p50": 41.3,
+     "n": 2180
+    }
+   },
+   {
+    "model": "gpt-6.1-sol",
+    "today": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last7": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last30": {
+     "input": 20013214,
+     "cached": 18581504,
+     "output": 120760,
+     "reasoning": 24677,
+     "total": 20133974,
+     "actual": 1552470,
+     "responses": 200
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.0,
+     "last7": 0.0,
+     "last30": 5.9292
+    },
+    "speed": {
+     "p50": 33.2,
+     "n": 184
+    }
+   },
+   {
+    "model": "gpt-6.2-astra",
+    "today": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last7": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last30": {
+     "input": 9074242,
+     "cached": 8501376,
+     "output": 10566,
+     "reasoning": 260,
+     "total": 9084808,
+     "actual": 583432,
+     "responses": 94
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.0,
+     "last7": 0.0,
+     "last30": 8.4061
+    },
+    "speed": {
+     "p50": 25.4,
+     "n": 44
+    }
+   },
+   {
+    "model": "gpt-6.2-sol",
+    "today": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last7": {
+     "input": 0,
+     "cached": 0,
+     "output": 0,
+     "reasoning": 0,
+     "total": 0,
+     "actual": 0,
+     "responses": 0
+    },
+    "last30": {
+     "input": 4308321,
+     "cached": 3605376,
+     "output": 4421,
+     "reasoning": 118,
+     "total": 4312742,
+     "actual": 707366,
+     "responses": 18
+    },
+    "priced": true,
+    "cost": {
+     "today": 0.0,
+     "last7": 0.0,
+     "last30": 1.8106
+    },
+    "speed": {
+     "p50": 34.3,
+     "n": 17
+    }
+   }
   ],
   "sessions": [
    {
-    "id": "00000000-0000-4000-8000-000000000000",
-    "mb": 3.2,
-    "path": "/example/.codex/sessions/rollout-sample-0.jsonl.zst",
-    "at": "2026-11-27T01:10",
-    "model": "gpt-6.1-terra",
-    "actual": 2400000,
-    "responses": 41
-   },
-   {
-    "id": "00000000-0000-4000-8000-000000000001",
-    "mb": 1.1,
-    "path": "/example/.codex/sessions/rollout-sample-1.jsonl.zst",
-    "at": "2026-11-27T01:09",
-    "model": "gpt-6.1-sol",
-    "actual": 310000,
-    "responses": 12
-   },
-   {
-    "id": "00000000-0000-4000-8000-000000000002",
-    "mb": 0.4,
-    "path": "/example/.codex/sessions/rollout-sample-2.jsonl.zst",
-    "at": "2026-11-27T01:08",
+    "id": "01a26fa6-9db1-7901-8570-ea036132012f",
+    "mb": 69.2,
+    "at": "2026-12-14T05:16+08:00",
     "model": "gpt-6-luna",
-    "actual": 55000,
-    "responses": 3
+    "actual": 5371323,
+    "responses": 3380
+   },
+   {
+    "id": "01a2713a-21d5-7340-9370-860c0f106347",
+    "mb": 1.0,
+    "at": "2026-12-14T05:16+08:00",
+    "model": "gpt-6.2-astra",
+    "actual": 218947,
+    "responses": 33
+   },
+   {
+    "id": "01a27108-bfe4-70f0-91c9-3311c107ee9d",
+    "mb": 1.6,
+    "at": "2026-12-14T04:13+08:00",
+    "model": "gpt-6.2-sol",
+    "actual": 236595,
+    "responses": 9
+   },
+   {
+    "id": "01a27108-a3a6-7a91-b26e-a3dc0ba41174",
+    "mb": 1.7,
+    "at": "2026-12-14T04:12+08:00",
+    "model": "gpt-6.2-sol",
+    "actual": 243497,
+    "responses": 5
+   },
+   {
+    "id": "01a27108-b2ca-7a03-bfd9-dfe1ae291e61",
+    "mb": 1.6,
+    "at": "2026-12-14T04:12+08:00",
+    "model": "gpt-6.2-sol",
+    "actual": 227274,
+    "responses": 4
+   },
+   {
+    "id": "01a27067-a0c6-7a12-bf5e-46325daa9ad5",
+    "mb": 0.1,
+    "at": "2026-12-14T04:03+08:00",
+    "model": "gpt-6.2-astra",
+    "actual": 196237,
+    "responses": 20
+   },
+   {
+    "id": "01a27030-0e94-7731-9341-9ee3acc90d7c",
+    "mb": 0.4,
+    "at": "2026-12-14T03:54+08:00",
+    "model": "gpt-6.1-terra",
+    "actual": 153181,
+    "responses": 73
+   },
+   {
+    "id": "01a270e1-e0f4-7e23-b07f-f2f44a43a80f",
+    "mb": 0.9,
+    "at": "2026-12-14T03:40+08:00",
+    "model": "gpt-6-luna",
+    "actual": 56662,
+    "responses": 21
+   },
+   {
+    "id": "01a27068-bf30-7642-a044-580036b4b89c",
+    "mb": 1.1,
+    "at": "2026-12-14T02:41+08:00",
+    "model": "gpt-6-luna",
+    "actual": 579810,
+    "responses": 159
+   },
+   {
+    "id": "01a26fe7-e2a5-7270-91db-6c13c5638053",
+    "mb": 2.3,
+    "at": "2026-12-13T23:38+08:00",
+    "model": "gpt-6-luna",
+    "actual": 275315,
+    "responses": 33
+   },
+   {
+    "id": "01a27009-d84a-7571-b5ce-1cbb9f619a2e",
+    "mb": 1.2,
+    "at": "2026-12-13T23:35+08:00",
+    "model": "gpt-6-luna",
+    "actual": 40122,
+    "responses": 13
+   },
+   {
+    "id": "01a27009-88b4-7012-8b2b-aca98a7955f8",
+    "mb": 1.1,
+    "at": "2026-12-13T23:34+08:00",
+    "model": "gpt-6-luna",
+    "actual": 32614,
+    "responses": 8
+   },
+   {
+    "id": "01a26fd9-ac36-7df1-bb8a-3263b55b4d38",
+    "mb": 2.2,
+    "at": "2026-12-13T23:27+08:00",
+    "model": "gpt-6-luna",
+    "actual": 411090,
+    "responses": 128
+   },
+   {
+    "id": "01a26ff8-7a16-79a3-af19-72b504f83721",
+    "mb": 1.1,
+    "at": "2026-12-13T23:16+08:00",
+    "model": "gpt-6-luna",
+    "actual": 48440,
+    "responses": 10
+   },
+   {
+    "id": "01a26fb1-0eb5-7a90-9ce0-62b34c429f76",
+    "mb": 0.9,
+    "at": "2026-12-13T22:58+08:00",
+    "model": "gpt-6-luna",
+    "actual": 199235,
+    "responses": 209
+   },
+   {
+    "id": "01a26fd9-ba8f-7062-91fb-f14201b39e44",
+    "mb": 1.0,
+    "at": "2026-12-13T22:51+08:00",
+    "model": "gpt-6-luna",
+    "actual": 102249,
+    "responses": 51
+   },
+   {
+    "id": "01a26fd9-ca44-7c73-8115-3c1989f5a658",
+    "mb": 1.0,
+    "at": "2026-12-13T22:50+08:00",
+    "model": "gpt-6-luna",
+    "actual": 121315,
+    "responses": 72
+   },
+   {
+    "id": "01a26fbe-6352-7081-b9a8-19861477e6be",
+    "mb": 0.2,
+    "at": "2026-12-13T22:13+08:00",
+    "model": "gpt-6-luna",
+    "actual": 56637,
+    "responses": 15
+   },
+   {
+    "id": "01a26fb0-3ae3-7813-8e54-b17712c4d1c5",
+    "mb": 0.3,
+    "at": "2026-12-13T22:13+08:00",
+    "model": "gpt-6-luna",
+    "actual": 213414,
+    "responses": 170
+   },
+   {
+    "id": "01a26fbb-4ab2-70f3-89db-0b3ea37c9b1a",
+    "mb": 0.2,
+    "at": "2026-12-13T22:11+08:00",
+    "model": "gpt-6-luna",
+    "actual": 121758,
+    "responses": 19
    }
-  ]
+  ],
+  "limits": {
+   "as_of": "2026-12-21T02:32:11+00:00",
+   "five_hour": {
+    "percent": 0.0,
+    "window_minutes": 300,
+    "resets": "2026-12-21T07:32:11+00:00",
+    "expired": false
+   },
+   "weekly": {
+    "percent": 0.0,
+    "window_minutes": 10080,
+    "resets": "2026-12-28T02:32:11+00:00",
+    "expired": false
+   },
+   "source": "official",
+   "reset_credits": {
+    "available": 0,
+    "expires": []
+   }
+  }
  },
- "transcript_text": false
+ "transcript_text": true
 }

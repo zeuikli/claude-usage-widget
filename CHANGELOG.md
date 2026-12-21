@@ -1,5 +1,14 @@
 # 更新紀錄
 
+## 2026.12.21.1
+
+- **新增 Antigravity 小工具**：獨立腳本「Antigravity Token 用量」（總覽、速度、日曆、洞察，另有鎖定畫面三種版型），讀 `antigravity-usage.json`；Mac 端由 `mac/antigravity_usage.py` 從 `~/.gemini/antigravity/brain` 的 transcript 彙整，只取模型、token 數、回合數與速度統計。測試：`tools/test_antigravity_usage.py`。
+- **Codex 腳本擴充為七頁**：總覽、額度、速度、費用、日曆、洞察、紀錄，頁面副本命名與 Claude 一致（`Codex Token 用量・<頁名>`）。匯出器現在會自動放好 Codex 七頁與 Antigravity 四頁的副本（先前只放額度與紀錄）。
+- **修正 Codex 總覽與費用頁的金額顯示 `$NaN`**：`codexCost` 回傳的是已格式化的字串，卻又被當數字再格式化一次。`codexMoney` 現在接受字串。
+- **修正 Antigravity 速度頁與洞察頁的欄位擠在一起**：文字元件沒有 `size` 屬性，固定欄寬的設定不會生效；改成每欄一個固定寬度的 stack（`cellLabel`）。
+- README 補上 Codex 七頁、Antigravity 四頁與兩者鎖定畫面的預覽圖（`docs/images/widgets/codex-*.png`、`antigravity-*.png`，共 39 張）、需求與隱私說明；`doctor.sh` 會檢查 `~/.gemini/antigravity/brain` 與 Antigravity 腳本。
+- 預覽用的 `tools/preview/codex-sample.json`、`antigravity-sample.json` 是真實計數（不含專案名稱、session 標題與路徑）。三個腳本的 `VERSION` 統一為 2026.12.21.1。
+
 ## 2026.12.19.1
 
 - **Claude 與 Codex 拆成兩個獨立的 Scriptable 腳本**：「Claude Token 用量」只讀 `claude-usage.json`，程式碼與資料都不再有 Codex；新的「Codex Token 用量」只讀 `codex-usage.json`（另有「・額度」「・紀錄」副本）。兩者設定、狀態、對話文字檔與開關各自獨立。

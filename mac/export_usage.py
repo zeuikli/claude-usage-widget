@@ -949,8 +949,10 @@ if os.path.isdir(widget_dir):
     # in-app update) and are rewritten only when their content differs. USAGE_WIDGET_PAGE_SCRIPTS=0 turns this off.
     here = os.path.dirname(os.path.abspath(__file__))
     CLAUDE_PAGES = ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "來源", "總覽", "節省")
-    CODEX_PAGES = ("額度", "紀錄")
-    for name, pages in (("Claude Token 用量", CLAUDE_PAGES), ("Codex Token 用量", CODEX_PAGES)):
+    CODEX_PAGES = ("總覽", "額度", "速度", "費用", "日曆", "洞察", "紀錄")
+    ANTIGRAVITY_PAGES = ("總覽", "速度", "日曆", "洞察")
+    for name, pages in (("Claude Token 用量", CLAUDE_PAGES), ("Codex Token 用量", CODEX_PAGES),
+                        ("Antigravity Token 用量", ANTIGRAVITY_PAGES)):
         script_src = os.path.join(here, name + ".js")
         script_dst = os.path.join(widget_dir, name + ".js")
         if os.path.exists(script_src) and not os.path.exists(script_dst):

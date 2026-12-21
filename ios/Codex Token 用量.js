@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.19.1";
+const VERSION = "2026.12.21.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");
@@ -516,7 +516,7 @@ function codexReset(x, short) {
   if (short) return d ? d + "天" + (h ? h + "時" : "") : h ? h + "時" + (n ? n + "分" : "") : n + "分";
   return (d ? d + " 天" + (h ? " " + h + " 小時" : "") : h ? h + " 小時" + (n ? " " + n + " 分" : "") : n + " 分") + "後重置";
 }
-function codexMoney(n) { return n < 10 ? "$" + n.toFixed(2) : usd(n); }
+function codexMoney(n) { if (typeof n === "string") return n || "—"; return n < 10 ? "$" + n.toFixed(2) : usd(n); }
 // The model that did most of today's work (else of the last 30 days) and its speed.
 function codexMain(d) {
   const ms = d.codex.models || [];
@@ -777,7 +777,7 @@ function codexOverviewPage(w, d, family) {
     ["今日實際", fmt((t.today && t.today.actual) || 0), "30 天 " + fmt((t.last30 && t.last30.actual) || 0), C.actual],
     ["7 天實際", fmt((t.last7 && t.last7.actual) || 0), main ? codexModelName(main.model) : "—", C.cache],
   ];
-  if (big) cards.push(["30 天估價", codexMoney(codexCost(d, "last30")), "API 等效", C.good]);
+  if (big) cards.push(["30 天估價", codexCost(d, "last30") || "—", "API 等效", C.good]);
   cards.forEach(([k, v, sub, col]) => {
     const c = row.addStack();
     c.layoutVertically();

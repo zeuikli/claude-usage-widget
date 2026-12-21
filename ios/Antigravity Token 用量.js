@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.21";
+const VERSION = "2026.12.21.1";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -106,6 +106,17 @@ function label(stack, text, size, color, weight) {
   t.textColor = color;
   t.lineLimit = 1;
   t.minimumScaleFactor = 0.8;
+  return t;
+}
+// WidgetText has no `size`; a fixed-width column is a stack of that width with the text in it.
+// `align` "r" pushes the text to the right edge of its cell (numbers).
+function cellLabel(width, stack, text, size, color, weight, align) {
+  const cell = stack.addStack();
+  cell.size = new Size(width, 0);
+  cell.centerAlignContent();
+  if (align === "r") cell.addSpacer();
+  const t = label(cell, text, size, color, weight);
+  if (align !== "r") cell.addSpacer();
   return t;
 }
 function sym(stack, name, size, color, fallback) {
@@ -236,18 +247,13 @@ function overviewPage(w, data, family) {
     const val = pickMetric(m);
     const row = w.addStack();
     row.centerAlignContent();
-    const nameTxt = label(row, shortModel(m.model), 10, idx === 0 ? C.text : C.dim, idx === 0 ? "bold" : undefined);
-    nameTxt.size = new Size(88, 0);
+    cellLabel(88, row, shortModel(m.model), 10, idx === 0 ? C.text : C.dim, idx === 0 ? "bold" : undefined);
     row.addSpacer();
     bar(row, (val || 0) / maxTps, barW, 6, idx === 0 ? C.accent : idx === 1 ? C.accent2 : C.good);
     row.addSpacer(6);
-    const numTxt = label(row, tps(val), 10, C.text, "bold");
-    numTxt.rightAlignText();
-    numTxt.size = new Size(34, 0);
+    cellLabel(34, row, tps(val), 10, C.text, "bold", "r");
     if (family === "large") {
-      const subTxt = label(row, "n=" + sp.n, 8, C.dim);
-      subTxt.rightAlignText();
-      subTxt.size = new Size(36, 0);
+      cellLabel(36, row, "n=" + sp.n, 8, C.dim, undefined, "r");
     }
     w.addSpacer(family === "large" ? 5 : 3);
   });
@@ -294,12 +300,12 @@ function speedPage(w, data, family) {
   w.addSpacer(8);
   const hdr = w.addStack();
   hdr.centerAlignContent();
-  label(hdr, "模型", 9, C.dim, "bold").size = new Size(106, 0);
+  cellLabel(106, hdr, "模型", 9, C.dim, "bold");
   hdr.addSpacer();
-  label(hdr, "加權", 9, C.dim, "bold").size = new Size(42, 0);
-  label(hdr, "p50", 9, C.dim, "bold").size = new Size(40, 0);
-  label(hdr, "≥1k", 9, C.dim, "bold").size = new Size(42, 0);
-  if (family === "large") label(hdr, "樣本", 9, C.dim, "bold").size = new Size(40, 0);
+  cellLabel(42, hdr, "加權", 9, C.dim, "bold", "r");
+  cellLabel(40, hdr, "p50", 9, C.dim, "bold", "r");
+  cellLabel(42, hdr, "≥1k", 9, C.dim, "bold", "r");
+  if (family === "large") cellLabel(40, hdr, "樣本", 9, C.dim, "bold", "r");
   w.addSpacer(4);
 
   models.slice(0, family === "large" ? 8 : 4).forEach((m, idx) => {
@@ -309,12 +315,12 @@ function speedPage(w, data, family) {
     r.backgroundColor = idx % 2 === 0 ? C.card : new Color("#000000", 0);
     r.cornerRadius = 6;
     r.setPadding(4, 6, 4, 6);
-    label(r, shortModel(m.model), 10, C.text, idx === 0 ? "bold" : undefined).size = new Size(100, 0);
+    cellLabel(100, r, shortModel(m.model), 10, C.text, idx === 0 ? "bold" : undefined);
     r.addSpacer();
-    label(r, tps(sp.weighted), 10, C.accent, "bold").size = new Size(42, 0);
-    label(r, tps(sp.p50), 10, C.text).size = new Size(40, 0);
-    label(r, tps(sp.long_weighted), 10, C.good, "bold").size = new Size(42, 0);
-    if (family === "large") label(r, String(sp.n), 9, C.dim).size = new Size(40, 0);
+    cellLabel(42, r, tps(sp.weighted), 10, C.accent, "bold", "r");
+    cellLabel(40, r, tps(sp.p50), 10, C.text, undefined, "r");
+    cellLabel(42, r, tps(sp.long_weighted), 10, C.good, "bold", "r");
+    if (family === "large") cellLabel(40, r, String(sp.n), 9, C.dim, undefined, "r");
     w.addSpacer(3);
   });
   w.addSpacer();
@@ -403,11 +409,11 @@ function insightsPage(w, data, family) {
       const pct = Math.round(((m.output || 0) / totalOut) * 100);
       const r = w.addStack();
       r.centerAlignContent();
-      label(r, shortModel(m.model), 10, idx === 0 ? C.text : C.dim, idx === 0 ? "bold" : undefined).size = new Size(104, 0);
+      cellLabel(104, r, shortModel(m.model), 10, idx === 0 ? C.text : C.dim, idx === 0 ? "bold" : undefined);
       r.addSpacer();
       bar(r, (m.output || 0) / totalOut, 118, 6, idx === 0 ? C.accent : idx === 1 ? C.accent2 : C.good);
       r.addSpacer(6);
-      label(r, pct + "%", 10, C.text, "bold").size = new Size(34, 0);
+      cellLabel(34, r, pct + "%", 10, C.text, "bold", "r");
       w.addSpacer(4);
     });
   }

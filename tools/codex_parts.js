@@ -23,7 +23,7 @@ function codexReset(x, short) {
   if (short) return d ? d + "天" + (h ? h + "時" : "") : h ? h + "時" + (n ? n + "分" : "") : n + "分";
   return (d ? d + " 天" + (h ? " " + h + " 小時" : "") : h ? h + " 小時" + (n ? " " + n + " 分" : "") : n + " 分") + "後重置";
 }
-function codexMoney(n) { return n < 10 ? "$" + n.toFixed(2) : usd(n); }
+function codexMoney(n) { if (typeof n === "string") return n || "—"; return n < 10 ? "$" + n.toFixed(2) : usd(n); }
 // The model that did most of today's work (else of the last 30 days) and its speed.
 function codexMain(d) {
   const ms = d.codex.models || [];

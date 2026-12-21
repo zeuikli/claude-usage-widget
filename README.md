@@ -1,7 +1,7 @@
-# Claude 用量小工具（iPhone 主畫面 × Mac）
+# Claude／Codex／Antigravity 用量小工具（iPhone 主畫面 × Mac）
 
 把 Mac 上 Claude Code（Claude Desktop 的 Code 分頁與終端機 CLI）的使用量、方案額度和 session 狀態，
-顯示在 iPhone 主畫面的小工具上。資料由 Mac 產生，經 iCloud 雲碟送到手機，不經過任何第三方伺服器。
+顯示在 iPhone 主畫面的小工具上；也支援 OpenAI Codex 與 Google Antigravity，各是一個獨立的 Scriptable 腳本、各讀自己的資料檔（見「Codex」「Antigravity」兩節）。資料由 Mac 產生，經 iCloud 雲碟送到手機，不經過任何第三方伺服器。
 
 <img src="docs/images/widgets/5-pet-large.png" width="360" alt="小克的工作狀態頁">
 
@@ -32,7 +32,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 
 ## 會看到什麼
 
-小工具有十七頁，在「編輯小工具」的 **Script** 清單直接選：「Claude Token 用量」是用量頁，其他頁是「Claude Token 用量・<頁名>」（Mac 會自動放好這些頁面腳本，內容與主腳本相同，只是依名稱決定頁面），不需要填 Parameter。每頁都有小、中、大三種尺寸。以前在 Parameter 填過頁名的小工具照樣有效，不必改。不想要頁面腳本可在 LaunchAgent 加環境變數 `USAGE_WIDGET_PAGE_SCRIPTS=0`。
+Claude 小工具有十七頁（Codex 與 Antigravity 另外是各自獨立的腳本，見下表與後面兩節），在「編輯小工具」的 **Script** 清單直接選：「Claude Token 用量」是用量頁，其他頁是「Claude Token 用量・<頁名>」（Mac 會自動放好這些頁面腳本，內容與主腳本相同，只是依名稱決定頁面），不需要填 Parameter。每頁都有小、中、大三種尺寸。以前在 Parameter 填過頁名的小工具照樣有效，不必改。不想要頁面腳本可在 LaunchAgent 加環境變數 `USAGE_WIDGET_PAGE_SCRIPTS=0`。
 
 | Script 名稱 | 頁面 | 內容 |
 | --- | --- | --- |
@@ -45,7 +45,17 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 | Claude Token 用量・日曆 | 使用日曆 | 半年熱力圖（像 GitHub 的貢獻圖）、目前與最長連續天數、最忙的一週 |
 | Claude Token 用量・速度 | 各模型 tok/s | 生成速度、等第一個字的時間、思考與工具輸入速度（近 30 天中位數） |
 | Claude Token 用量・費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
-| Codex Token 用量（另一個腳本；另有「・額度」「・紀錄」副本） | Codex | 獨立於 Claude 的腳本，讀 `codex-usage.json`：5 小時與每週額度（含重置時間）、今日 tokens、各模型速度與 API 估價、session 紀錄；鎖定畫面三種版型。Claude 各頁完全沒有 Codex 內容。細節與限制見 [docs/codex-support.md](docs/codex-support.md) |
+| Codex Token 用量 | 總覽 | 今日與 7 天實際 tokens、30 天估價、各模型近 30 天 tokens 排行 |
+| Codex Token 用量・額度 | 額度 | 5 小時與每週額度（含重置時間） |
+| Codex Token 用量・速度 | 各模型 tok/s | 各模型生成速度 p50 tok/s 與樣本數（含 TTFT 與推論；輸出 ≥100 token、1–600 秒；與 Claude 的生成速度不能直接比） |
+| Codex Token 用量・費用 | API 估價 | 今日、近 7 天、近 30 天與各模型照 OpenAI API 牌價的估算（訂閱制不按 token 計費） |
+| Codex Token 用量・日曆 | 使用日曆 | 近期每天的實際 tokens 與有 Codex 紀錄的天數、最近活躍日 |
+| Codex Token 用量・洞察 | 背後的數據 | 快取命中率、推論（reasoning）占輸出比例、近 30 天輸入輸出、主力模型回覆分佈 |
+| Codex Token 用量・紀錄 | Session 紀錄 | 各 Codex session 的大小與最後活動；點一列取回紀錄、複製接手提示 |
+| Antigravity Token 用量 | 總覽 | 主力模型 tok/s、今日輸出、最快的模型 |
+| Antigravity Token 用量・速度 | 各模型 tok/s | 加權、p50、輸出 ≥1k token 的速度與樣本數（含 TTFT 與思考時間，排除工具執行） |
+| Antigravity Token 用量・日曆 | 使用日曆 | 近期每天的輸出量熱力圖 |
+| Antigravity Token 用量・洞察 | 背後的數據 | 快取命中率、平均輸出／回合、總回合數、各模型輸出占比 |
 | Claude Token 用量・來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac |
 | Claude Token 用量・節省 | Token 節省 | 起始 context 前後對照、200k 以上請求占比與分布、清除提醒次數、截圖占比、提醒門檻、子代理預設；彙總數字由 `mac/savings_snapshot.py` 產生，不含專案名稱。 |
 | Claude Token 用量・總覽 | 一頁總覽 | 額度圓環、等你／新回覆／執行中的數量、費用估價與最大用量來源放在同一頁（小：圓環與數量；中：圓環加四行重點；大：再加 session 列與費用卡） |
@@ -54,6 +64,8 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 | Claude Token 用量・時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
 | Claude Token 用量・紀錄 | Session 紀錄 | 各 session 的紀錄大小與 200 MB 匯出上限：150 MB 變橘、200 MB 變紅並提醒開新 session；點一列取回那個 session 的紀錄（複製接手提示，可選讀最後幾則對話） |
 | Claude Token 用量・流程 | Workflow | 還在跑的多代理工作流程：完成幾個代理、目前在哪個階段、各階段進度（✓ 完成／● 進行中／○ 還沒開始）、哪些代理在跑、跑了多久；一小時內完成的流程 |
+
+Codex 與 Antigravity 的頁面各是獨立腳本（資料檔分別是 `codex-usage.json`、`antigravity-usage.json`），沒有該工具的使用紀錄時不會產生資料檔，也不影響 Claude 各頁。
 
 另外還有**鎖定畫面小工具**（圓形、長方形、單行）與 **Siri 語音摘要**，見下方。
 
@@ -218,6 +230,80 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 從沒成功過就用 `mac/export_usage.py` 內建的 `PRICES`，小工具寫「內建 API 牌價」。不想連網可設環境變數 `USAGE_WIDGET_PRICE_FETCH=0`。
 未計入：Fast mode、Batch、US-only 推論的加價或折扣；各月份（帳本）不分 Haiku 長提示。
 
+### Codex（獨立腳本）
+
+「Codex Token 用量」讀 Mac 上 `~/.codex/sessions` 彙整出的 `codex-usage.json`，只有計數，不含對話或專案名稱；沒有 Claude 的內容。費用是照 OpenAI API 牌價估算，用 ChatGPT 方案時 Codex 並不按 token 計費。細節與限制見 [docs/codex-support.md](docs/codex-support.md)。以下是用真實計數（無任何名稱）渲染的預覽。
+
+#### 總覽
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-overview-small.png" width="170" alt="總覽・小"> | <img src="docs/images/widgets/codex-overview-medium.png" width="340" alt="總覽・中"> | <img src="docs/images/widgets/codex-overview-large.png" width="340" alt="總覽・大"> |
+
+#### 額度
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-limits-small.png" width="170" alt="額度・小"> | <img src="docs/images/widgets/codex-limits-medium.png" width="340" alt="額度・中"> | <img src="docs/images/widgets/codex-limits-large.png" width="340" alt="額度・大"> |
+
+#### 速度
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-speed-small.png" width="170" alt="速度・小"> | <img src="docs/images/widgets/codex-speed-medium.png" width="340" alt="速度・中"> | <img src="docs/images/widgets/codex-speed-large.png" width="340" alt="速度・大"> |
+
+#### 費用
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-cost-small.png" width="170" alt="費用・小"> | <img src="docs/images/widgets/codex-cost-medium.png" width="340" alt="費用・中"> | <img src="docs/images/widgets/codex-cost-large.png" width="340" alt="費用・大"> |
+
+#### 日曆
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-calendar-small.png" width="170" alt="日曆・小"> | <img src="docs/images/widgets/codex-calendar-medium.png" width="340" alt="日曆・中"> | <img src="docs/images/widgets/codex-calendar-large.png" width="340" alt="日曆・大"> |
+
+#### 洞察
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-insight-small.png" width="170" alt="洞察・小"> | <img src="docs/images/widgets/codex-insight-medium.png" width="340" alt="洞察・中"> | <img src="docs/images/widgets/codex-insight-large.png" width="340" alt="洞察・大"> |
+
+#### 紀錄
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-records-small.png" width="170" alt="紀錄・小"> | <img src="docs/images/widgets/codex-records-medium.png" width="340" alt="紀錄・中"> | <img src="docs/images/widgets/codex-records-large.png" width="340" alt="紀錄・大"> |
+
+### Antigravity（獨立腳本）
+
+「Antigravity Token 用量」讀 `~/.gemini/antigravity/brain` 的 transcript 彙整出的 `antigravity-usage.json`：只有模型名稱、token 數、回合數與速度統計。速度是「模型回應到第一個工具呼叫」的時間差（1–300 秒），含 TTFT 與思考時間，排除工具執行。
+
+#### 總覽
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/antigravity-overview-small.png" width="170" alt="總覽・小"> | <img src="docs/images/widgets/antigravity-overview-medium.png" width="340" alt="總覽・中"> | <img src="docs/images/widgets/antigravity-overview-large.png" width="340" alt="總覽・大"> |
+
+#### 速度
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/antigravity-speed-small.png" width="170" alt="速度・小"> | <img src="docs/images/widgets/antigravity-speed-medium.png" width="340" alt="速度・中"> | <img src="docs/images/widgets/antigravity-speed-large.png" width="340" alt="速度・大"> |
+
+#### 日曆
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/antigravity-calendar-small.png" width="170" alt="日曆・小"> | <img src="docs/images/widgets/antigravity-calendar-medium.png" width="340" alt="日曆・中"> | <img src="docs/images/widgets/antigravity-calendar-large.png" width="340" alt="日曆・大"> |
+
+#### 洞察
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/antigravity-insight-small.png" width="170" alt="洞察・小"> | <img src="docs/images/widgets/antigravity-insight-medium.png" width="340" alt="洞察・中"> | <img src="docs/images/widgets/antigravity-insight-large.png" width="340" alt="洞察・大"> |
+
 ### 鎖定畫面
 
 | 圓形 | 長方形 | 單行（時間上方） |
@@ -227,6 +313,13 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 圓形是 5 小時額度圓環（有 session 等你回應時下方會寫「等你 N」）；長方形多了即時倒數與每週額度；單行是一句話摘要。
 iOS 會依鎖定畫面配色自動上色，所以實際顏色跟著你的桌布。加法：長按鎖定畫面 → 自訂 → 鎖定畫面 → 點小工具區 → Scriptable →
 選樣式 → 點它選「Claude Token 用量」。鎖定畫面不分頁面。
+
+Codex 與 Antigravity 各有自己的鎖定畫面版型（選「Codex Token 用量」或「Antigravity Token 用量」）：
+
+| | 圓形 | 長方形 | 單行 |
+| :-- | :-: | :-: | :-: |
+| Codex | <img src="docs/images/widgets/codex-lock-circular.png" width="88" alt="Codex 鎖定畫面・圓形"> | <img src="docs/images/widgets/codex-lock-rectangular.png" width="208" alt="Codex 鎖定畫面・長方形"> | <img src="docs/images/widgets/codex-lock-inline.png" width="276" alt="Codex 鎖定畫面・單行"> |
+| Antigravity | <img src="docs/images/widgets/antigravity-lock-circular.png" width="88" alt="Antigravity 鎖定畫面・圓形"> | <img src="docs/images/widgets/antigravity-lock-rectangular.png" width="208" alt="Antigravity 鎖定畫面・長方形"> | <img src="docs/images/widgets/antigravity-lock-inline.png" width="276" alt="Antigravity 鎖定畫面・單行"> |
 
 ### Siri 語音摘要
 
@@ -271,6 +364,7 @@ iOS 自己決定多久刷新小工具，通常 5–30 分鐘）。用量、趣�
 
 - macOS，已用過 Claude Code（會有 `~/.claude/projects/`），有 `python3`。
 - iPhone 安裝 [Scriptable](https://apps.apple.com/app/scriptable/id1405459188)，Mac 與 iPhone 登入同一個 Apple 帳號並開啟 iCloud 雲碟。
+- 想看 Codex：Mac 上用過 Codex CLI（有 `~/.codex/sessions`；壓縮過的紀錄要 python 3.14 的 `compression.zstd`）。想看 Antigravity：用過 Antigravity Desktop（有 `~/.gemini/antigravity/brain`）。兩者都是選用，沒有就不產生資料。
 - 額度（5 小時、每週）需要 Mac 上有登入訂閱方案的 `claude` CLI（`~/.local/bin/claude`）；沒有的話這部分會改用 Claude Desktop 最後一筆紀錄或留空。
 - 「狀態」「寵物」頁的 session 資訊來自 Claude Desktop；只用終端機 CLI 的話這兩頁會比較空。
 
@@ -341,6 +435,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 - 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結。
   若標題或專案名稱敏感，分享截圖前請留意。
 - Codex：另讀 `~/.codex/sessions/**/rollout-*.jsonl(.zst)`，只取 token 計數、時間、模型名稱與額度百分比；不輸出 cwd、專案名稱、session 標題或 prompt。每天向 `developers.openai.com` 讀一次公開牌價頁。「同步對話文字」開啟時才讀最新 8 個 Codex session 的訊息文字（不含工具輸出與系統文字），寫進獨立的 `codex-transcripts.json`（Claude 的對話文字在 `claude-transcripts.json`）；預設關閉。
+- Antigravity：另讀 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`，只取模型名稱、token 數、回合數與時間戳；不輸出 prompt、思考文字、工具輸出或任何憑證，寫進獨立的 `antigravity-usage.json`。
 - 額度由 `claude -p /usage --no-session-persistence` 取得；程式本身不讀取任何登入憑證，也不呼叫模型、不花 token。
 - 「快取省下」與金額依公開 API 定價估算，不是你的實際帳單。Claude Desktop 一般聊天不在本機紀錄裡，不會被計入。
 - Claude Desktop 的 session 檔是 App 內部格式，App 改版後「狀態」「寵物」頁可能失效；其他頁不受影響。

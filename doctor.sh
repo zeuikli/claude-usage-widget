@@ -54,6 +54,9 @@ if [ -d "$HOME/.codex/sessions" ]; then
     fi
   else warn "~/.codex/sessions 是空的：沒有 Codex 資料（不影響 Claude 各頁）"; fi
 else warn "沒有 ~/.codex/sessions：沒用過 Codex，不會有 Codex 資料（不影響 Claude 各頁）"; fi
+if [ -d "$HOME/.gemini/antigravity/brain" ]; then
+  ok "找到 Antigravity 紀錄（~/.gemini/antigravity/brain）：會另寫 antigravity-usage.json，給獨立的「Antigravity Token 用量」小工具腳本"
+else warn "沒有 ~/.gemini/antigravity/brain：沒用過 Antigravity，不會有 Antigravity 資料（不影響 Claude 與 Codex 各頁）"; fi
 [ -d "/Applications/Claude.app" ] && ok "Claude Desktop 已安裝" \
   || warn "沒有 Claude Desktop：「狀態」「寵物」頁與 Remote Control 心跳需要它"
 [ "$PRE" = 1 ] && { echo; [ "$FAIL" = 0 ] && echo "安裝前檢查通過。" || echo "請先處理 [!!] 項目。"; exit "$FAIL"; }
@@ -99,6 +102,10 @@ fi
 if [ -d "$HOME/.codex/sessions" ]; then
   [ -f "$SCRIPTABLE/Codex Token 用量.js" ] && ok "Codex 小工具腳本已在 Scriptable 資料夾" \
     || warn "Scriptable 資料夾裡沒有「Codex Token 用量.js」：重跑 bash install.sh（Claude 各頁不受影響）"
+fi
+if [ -d "$HOME/.gemini/antigravity/brain" ]; then
+  [ -f "$SCRIPTABLE/Antigravity Token 用量.js" ] && ok "Antigravity 小工具腳本已在 Scriptable 資料夾" \
+    || warn "Scriptable 資料夾裡沒有「Antigravity Token 用量.js」：重跑 bash install.sh（其他腳本不受影響）"
 fi
 
 echo
