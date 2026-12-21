@@ -26,7 +26,7 @@ PY="$(command -v python3 || true)"
 [ -d "$HOME/.claude/projects" ] || echo "提醒：還沒有 ~/.claude/projects，用過 Claude Code 之後才會有資料。"
 
 mkdir -p "$DEST" "$AGENTS"
-cp "$HERE/mac/export_usage.py" "$HERE/mac/codex_usage.py" "$HERE/mac/antigravity_usage.py" "$HERE/mac/heartbeat.py" "$HERE/mac/savings_snapshot.py" "$HERE/ios/Claude Token 用量.js" "$HERE/ios/Codex Token 用量.js" "$DEST/"
+cp "$HERE/mac/export_usage.py" "$HERE/mac/codex_usage.py" "$HERE/mac/antigravity_usage.py" "$HERE/mac/heartbeat.py" "$HERE/mac/savings_snapshot.py" "$HERE/ios/Claude Token 用量.js" "$HERE/ios/Codex Token 用量.js" "$HERE/ios/Antigravity Token 用量.js" "$DEST/"
 mkdir -p "$DEST/preview" && cp "$HERE/tools/preview/index.html" "$DEST/preview/"
 # Claude Code skill used by the 紀錄 page's handoff prompt (reads another session's transcript without loading it whole).
 mkdir -p "$HOME/.claude/skills/session-transcript/scripts"
@@ -35,7 +35,7 @@ cp "$HERE/skills/session-transcript/scripts/transcript.py" "$HOME/.claude/skills
 
 # 小工具腳本放進 Scriptable 的 iCloud 資料夾（要先在 iPhone 裝 Scriptable 並開過一次）。
 if [ -d "$SCRIPTABLE" ]; then
-  cp "$HERE/ios/Claude Token 用量.js" "$HERE/ios/Codex Token 用量.js" "$SCRIPTABLE/"
+  cp "$HERE/ios/Claude Token 用量.js" "$HERE/ios/Codex Token 用量.js" "$HERE/ios/Antigravity Token 用量.js" "$SCRIPTABLE/"
   echo "已把小工具腳本放進 Scriptable 的 iCloud 資料夾。"
 else
   echo "還沒有 Scriptable 的 iCloud 資料夾：請在 iPhone 安裝 Scriptable、打開一次並允許 iCloud。"
