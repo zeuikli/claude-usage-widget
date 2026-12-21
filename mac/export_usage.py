@@ -1071,6 +1071,14 @@ if os.path.isdir(widget_dir):
         cx = codex_usage.collect(now, fetch_prices=os.environ.get("USAGE_WIDGET_PRICE_FETCH", "1") != "0")
     except Exception as e:
         print("codex export failed:", repr(e)[:200], file=sys.stderr)
+    # Antigravity Desktop usage and tok/s from ~/.gemini/antigravity/brain: counts only.
+    ag = None
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import antigravity_usage
+        ag = antigravity_usage.collect(now)
+    except Exception as e:
+        print("antigravity export failed:", repr(e)[:200], file=sys.stderr)
     summary["transcripts"], transcript_text = transcript_sizes(with_text)
     summary["transcript_text"] = with_text
     # Codex has its own files (codex-usage.json, codex-transcripts.json) read by its own Scriptable script; nothing
@@ -1115,5 +1123,12 @@ if os.path.isdir(widget_dir):
             json.dump({"generated": now.isoformat(timespec="seconds"), "sessions": codex_text}, f, ensure_ascii=False)
     elif os.path.exists(cx_text_path):
         os.remove(cx_text_path)
+    # Antigravity Desktop: its own file, written only when there is Antigravity data.
+    ag_path = os.path.join(widget_dir, "antigravity-usage.json")
+    if ag:
+        with open(ag_path, "w") as f:
+            json.dump({"generated": summary["generated"], "heartbeat": summary.get("heartbeat"), "antigravity": ag}, f, ensure_ascii=False)
+    elif os.path.exists(ag_path):
+        os.remove(ag_path)
     signal.alarm(0)
 print(out, len(rows), "rows", len(seen), "replies", "generated", now.isoformat(timespec="seconds"))
