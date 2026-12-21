@@ -29,6 +29,7 @@ const DEFAULTS = {
   theme: "default",        // default | night | warm
   transparent: false,      // 透明背景（iOS 27.2 以上）
   metric: "weighted",      // weighted | long_weighted
+  refreshButton: true,     // 點標題列就地重畫（iOS 17 以上）
 };
 
 function readJSON(p) {
@@ -167,6 +168,13 @@ function header(w, data, title) {
   if (data && data.generated) {
     label(h, shortTime(data.generated), 10, isStale(data) ? C.warn : C.dim);
   }
+  // Tap the title bar to reload the widget in place (stack action, iOS 17+); same as the Claude and Codex scripts.
+  if (SETTINGS.refreshButton && typeof h.setAction === "function") {
+    h.addSpacer(3);
+    sym(h, "arrow.clockwise", 9, C.dim, "↻");
+    h.setAction("重新整理", { id: "refresh" });
+  }
+  return h;
 }
 function pickMetric(m) {
   const sp = m.speed || {};
@@ -588,6 +596,11 @@ async function settingsPage(data) {
       "主題：" + ({ default: "預設", warm: "暖色", night: "夜間" }[SETTINGS.theme] || SETTINGS.theme) + "（點一下切換）",
       null,
       () => { SETTINGS.theme = SETTINGS.theme === "default" ? "warm" : SETTINGS.theme === "warm" ? "night" : "default"; save(); }
+    );
+    addAction(
+      "點標題列重新整理 ↻：" + (SETTINGS.refreshButton ? "開" : "關") + "（iOS 17 以上）",
+      null,
+      () => { SETTINGS.refreshButton = !SETTINGS.refreshButton; save(); }
     );
     addAction(
       "透明背景：" + (SETTINGS.transparent ? "開" : "關") + "（iOS 27.2 以上）",
