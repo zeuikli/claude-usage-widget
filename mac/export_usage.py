@@ -509,7 +509,6 @@ def read_heartbeat():
 BG_DONE = re.compile(r"<task-id>([^<]+)</task-id>.*?<status>([^<]+)</status>")
 UNREAD_HIDE_MS = 24 * 3600e3  # 「有新回覆」 older than this is no longer listed
 remote = [0]  # recent sessions reachable through Remote Control, set by live_sessions()
-archived = [0]  # sessions archived in the Claude app with activity in the last 7 days, set by live_sessions()
 bg_tasks, bg_recent = [], []  # running background tasks, and ones that finished in the last hour (the 背景 page)
 TS = re.compile(r'"timestamp":"([^"]+)"')
 
@@ -675,13 +674,15 @@ def agent_counts():
 def session_times():
     """Per-session time over the last 30 days: span (first to last reply), active time (gaps of at most 15 minutes
     between replies count as working), and the longest uninterrupted stretch. Titles come from the Claude app."""
-    titles = {}
+    titles, archived_ids = {}, set()
     for mp in glob.glob(os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions/*/*/local_*.json")):
         try:
             with open(mp) as f:
                 m = json.load(f)
-            if m.get("cliSessionId"):
-                titles[m["cliSessionId"]] = (display_title(m.get("title")), bool(m.get("isArchived")))
+            for cli in {m.get("cliSessionId"), m.get("lastAssistantCliSessionId")} - {None, ""}:
+                titles[cli] = display_title(m.get("title"))
+                if m.get("isArchived"):
+                    archived_ids.add(cli)
         except (OSError, ValueError):
             pass
     today0 = now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
@@ -699,11 +700,11 @@ def session_times():
                 stretch = max(stretch, a - run_start)
                 run_start = b
         stretch = max(stretch, ts[-1] - run_start)
-        title, arch = titles.get(sid, (None, False))
+        title = titles.get(sid)
         proj = (sessions.get(sid) or [0, "", ""])[1]
-        if stretch > best_stretch[0]:
+        if stretch > best_stretch[0] and sid not in archived_ids:
             best_stretch = (stretch, title or proj, datetime.datetime.fromtimestamp(ts[-1]).astimezone().date().isoformat())
-        rows.append({"title": title or proj or "（未命名）", "archived": arch, "replies": len(ts),
+        rows.append({"id": sid, "title": title or proj or "（未命名）", "replies": len(ts),
                      "first": datetime.datetime.fromtimestamp(ts[0]).astimezone().isoformat(timespec="minutes"),
                      "last": datetime.datetime.fromtimestamp(ts[-1]).astimezone().isoformat(timespec="minutes"),
                      "span_min": round((ts[-1] - ts[0]) / 60), "active_min": round(active / 60),
@@ -716,7 +717,7 @@ def session_times():
         if not rs:
             continue
         ps = sorted(ps)
-        title = titles.get(sid, (None, False))[0] or (sessions.get(sid) or [0, ""])[1] or "（未命名）"
+        title = titles.get(sid) or (sessions.get(sid) or [0, ""])[1] or "（未命名）"
         for i, p0 in enumerate(ps):
             p1 = ps[i + 1] if i + 1 < len(ps) else float("inf")
             end = None
@@ -724,7 +725,7 @@ def session_times():
                 if p0 <= r < p1:
                     end = r
             if end:
-                turns.append((end - p0, title, p0))
+                turns.append((end - p0, title, p0, sid))
     turns.sort(key=lambda x: -x[0])
     durs = sorted(x[0] for x in turns)
     today_turns = [x for x in turns if x[2] >= today0]
@@ -734,10 +735,11 @@ def session_times():
                   "today_longest_sec": round(max((x[0] for x in today_turns), default=0)),
                   "longest": [{"sec": round(x[0]), "title": x[1],
                                "at": datetime.datetime.fromtimestamp(x[2]).astimezone().isoformat(timespec="minutes")}
-                              for x in turns[:5]]}
+                              for x in usage_analysis.listed(turns, archived_ids, lambda x: x[3], 5)]}
     rows.sort(key=lambda r: -r["active_min"])
     act = [r["active_min"] for r in rows if r["replies"] >= 3]
-    return {"top": rows[:6], "count": len(rows), "today_active_min": round(today_active / 60),
+    return {"top": [{k: v for k, v in r.items() if k != "id"}
+                    for r in usage_analysis.listed(rows, archived_ids, lambda r: r["id"], 6)], "count": len(rows), "today_active_min": round(today_active / 60),
             "total_active_min": sum(r["active_min"] for r in rows),
             "median_active_min": sorted(act)[len(act) // 2] if act else 0,
             "longest_stretch": {"min": round(best_stretch[0] / 60), "title": best_stretch[1], "date": best_stretch[2]},
@@ -769,7 +771,6 @@ def live_sessions():
     """
     out = []
     remote[0] = 0
-    archived[0] = 0
     del bg_tasks[:], bg_recent[:]
     base = os.path.expanduser("~/Library/Application Support/Claude/claude-code-sessions")
     now_ms = now.timestamp() * 1000
@@ -781,8 +782,7 @@ def live_sessions():
             if now_ms - last > 7 * 86400e3:
                 continue
             if meta.get("isArchived"):
-                archived[0] += 1  # not listed, only counted so the page can say archived sessions are left out
-                continue
+                continue  # archived sessions are never listed
             # Remote Control: switched on for this session, or left at the default and eligible for it.
             rc = meta.get("remoteControlUserEnabled")
             if rc or (rc is None and meta.get("remoteControlAutoEligible")):
@@ -1090,7 +1090,7 @@ if os.path.isdir(widget_dir):
                          speed=sorted(([k, len(v["e2e"])] + [round(sorted(v[x])[len(v[x]) // 2], 1) if v[x] else None
                                                               for x in ("e2e", "gen", "ttft", "think", "tool")]
                                        for k, v in speed.items() if len(v["e2e"]) >= 30), key=lambda x: -x[1])),
-        "live": live_sessions(), "remote_sessions": remote[0], "archived_sessions": archived[0], "agents": agent_counts(), "session_time": session_times(),
+        "live": live_sessions(), "remote_sessions": remote[0], "agents": agent_counts(), "session_time": session_times(),
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat(), "savings": read_savings()})

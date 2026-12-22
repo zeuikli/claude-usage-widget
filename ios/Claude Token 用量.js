@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.6";
+const VERSION = "2026.12.22.7";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -853,10 +853,8 @@ function statusPage(w, d, family) {
   const max = family === "large" ? (shortLarge() ? 2 : c.bgTasks || d.agents ? 3 : 4) : shortMedium() ? 1 : 2;
   if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
   live.slice(0, max).forEach(x => { sessionCard(w, x, cw, family === "large"); w.addSpacer(gap(family === "large" ? 6 : 4)); });
-  // Sessions archived in the Claude app are left out of the counts; say so, so they are not missed or wondered about.
   const more = [];
   if (live.length > max) more.push("還有 " + (live.length - max) + " 個");
-  if (d.archived_sessions > 0) more.push("已封存 " + d.archived_sessions + " 個不列入");
   if (more.length && family === "large") label(w, more.join("・"), 11, C.dim);
   w.addSpacer();
   if (family === "large") {
@@ -975,7 +973,6 @@ function petPage(w, d, family) {
       w.addSpacer(gap(6));
       rows.forEach((x, i) => { if (i) w.addSpacer(gap(shortLarge() ? 5 : 8)); sessionCard(w, x, cw, false); });
     } else label(w, "沒有在跑或等你的 session，小克在發呆。", 13, C.dim);
-    if (d.archived_sessions > 0) { w.addSpacer(gap(4)); label(w, "已封存 " + d.archived_sessions + " 個不列入", 11, C.dim); }
     w.addSpacer();
     const f = w.addStack();
     f.centerAlignContent();
@@ -1331,7 +1328,6 @@ function spokenSummary(d) {
   const c = counts(d);
   if (c.waiting) parts.push("有 " + c.waiting + " 個 session 在等你回應");
   if (c.running) parts.push(c.running + " 個 session 在執行" + (c.bgTasks ? "，背景工作 " + c.bgTasks + " 個（" + bgKindText(c.bgKinds) + "）" : ""));
-  if (d.archived_sessions > 0) parts.push("已封存 " + d.archived_sessions + " 個不列入");
   if (!c.waiting && !c.running) parts.push("目前沒有 session 在跑");
   parts.push("今天用了 " + fmt(d.today.actual) + " token");
   return "Claude 狀態：" + parts.join("；") + "。";
@@ -1910,7 +1906,7 @@ function sessionTimePage(w, d, family) {
     const row = c.addStack();
     row.centerAlignContent();
     if (liveTitles.has(r.title)) { sym(row, "bolt.fill", S(9, 11), C.good, "⚡"); row.addSpacer(gap(4)); }
-    label(row, r.title + (r.archived ? "（已封存）" : ""), S(10, 12), C.text).minimumScaleFactor = 0.8;
+    label(row, r.title, S(10, 12), C.text).minimumScaleFactor = 0.8;
     row.addSpacer();
     label(row, minText(r.active_min), S(10, 12), C.actual, "bold");
     if (big) {

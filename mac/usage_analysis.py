@@ -4,6 +4,11 @@ import datetime
 IDLE_S, BIG_WRITE = 300, 100_000  # a subagent's prompt cache lives 5 minutes
 
 
+def listed(items: list, archived: set, session_of, n: int) -> list:
+    """The first n items whose session is not archived in the Claude app. Totals are computed before this."""
+    return [x for x in items if session_of(x) not in archived][:n]
+
+
 def is_rewrite(gap_s, cache_write, subagent):
     """A subagent that waited past its cache lifetime and then wrote its whole context again."""
     return bool(subagent and gap_s is not None and gap_s > IDLE_S and cache_write >= BIG_WRITE)
