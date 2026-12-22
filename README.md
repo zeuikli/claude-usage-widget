@@ -32,41 +32,36 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 
 ## 會看到什麼
 
-Claude 小工具有十七頁（Codex 與 Antigravity 另外是各自獨立的腳本，見下表與後面兩節），在「編輯小工具」的 **Script** 清單直接選：「Claude Token 用量」是用量頁，其他頁是「Claude Token 用量・<頁名>」（Mac 會自動放好這些頁面腳本，內容與主腳本相同，只是依名稱決定頁面），不需要填 Parameter。每頁都有小、中、大三種尺寸。以前在 Parameter 填過頁名的小工具照樣有效，不必改。不想要頁面腳本可在 LaunchAgent 加環境變數 `USAGE_WIDGET_PAGE_SCRIPTS=0`。
+Claude 小工具有十六頁（Codex 與 Antigravity 另外是各自獨立的腳本，見下表與後面兩節），在「編輯小工具」的 **Script** 清單直接選：「Claude Token 用量」是用量頁，其他頁是「Claude Token 用量・<編號> <頁名>」（編號讓清單照常用順序排）（Mac 會自動放好這些頁面腳本，內容與主腳本相同，只是依名稱決定頁面），不需要填 Parameter。每頁都有小、中、大三種尺寸。以前在 Parameter 填過頁名的小工具照樣有效，不必改。不想要頁面腳本可在 LaunchAgent 加環境變數 `USAGE_WIDGET_PAGE_SCRIPTS=0`。
 
 | Script 名稱 | 頁面 | 內容 |
 | --- | --- | --- |
 | Claude Token 用量 | 用量 | 近 30 天實際使用、快取、今天、每日長條圖、5 小時與每週額度 |
-| Claude Token 用量・趣味 | 趣味統計 | 連續使用天數、最常用的時段、快取省下多少（依 API 定價估算）、最忙的一天 |
-| Claude Token 用量・更多 | 花絮 | 工具呼叫次數與排行、對話數、夜貓指數、最長的對話、換算成幾本書 |
-| Claude Token 用量・狀態 | 工作狀態 | 哪些 session 在執行、等你回答、有新回覆；心跳與額度 |
-| Claude Token 用量・寵物 | 小克 | 一隻跟著 session 狀態換表情的小寵物；體力＝5 小時額度、飽足＝今天用量、天線＝Remote Control |
-| Claude Token 用量・額度 | 方案額度 | 圓環儀表、即時倒數到重置；大尺寸另有「照目前速度」：重置時大約用到多少、夠不夠用，不夠時估計幾點用完 |
-| Claude Token 用量・日曆 | 使用日曆 | 半年熱力圖（像 GitHub 的貢獻圖）、目前與最長連續天數、最忙的一週 |
-| Claude Token 用量・速度 | 各模型 tok/s | 生成速度、等第一個字的時間、思考與工具輸入速度（近 30 天中位數） |
-| Claude Token 用量・費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
-| Codex Token 用量 | 總覽 | 今日與 7 天實際 tokens、30 天估價、各模型近 30 天 tokens 排行 |
-| Codex Token 用量・額度 | 額度 | 5 小時與每週額度（含重置時間） |
-| Codex Token 用量・速度 | 各模型 tok/s | 各模型生成速度 p50 tok/s 與樣本數（含 TTFT 與推論；輸出 ≥100 token、1–600 秒；與 Claude 的生成速度不能直接比） |
-| Codex Token 用量・費用 | API 估價 | 今日、近 7 天、近 30 天與各模型照 OpenAI API 牌價的估算（訂閱制不按 token 計費） |
-| Codex Token 用量・日曆 | 使用日曆 | 近期每天的實際 tokens 與有 Codex 紀錄的天數、最近活躍日 |
-| Codex Token 用量・洞察 | 背後的數據 | 快取命中率、推論（reasoning）占輸出比例、近 30 天輸入輸出、主力模型回覆分佈 |
-| Codex Token 用量・紀錄 | Session 紀錄 | 各 Codex session 的大小與最後活動；點一列取回紀錄、複製接手提示 |
-| Antigravity Token 用量 | 總覽 | 主力模型 tok/s、今日輸出、最快的模型 |
-| Antigravity Token 用量・速度 | 各模型 tok/s | 加權、p50、輸出 ≥1k token 的速度與樣本數（含 TTFT 與思考時間，排除工具執行） |
-| Antigravity Token 用量・日曆 | 使用日曆 | 近期每天的輸出量熱力圖 |
-| Antigravity Token 用量・洞察 | 背後的數據 | 快取命中率、平均輸出／回合、總回合數、各模型輸出占比 |
-| Claude Token 用量・來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac |
-| Claude Token 用量・節省 | Token 節省 | 起始 context 前後對照、200k 以上請求占比與分布、清除提醒次數、截圖占比、提醒門檻、子代理預設；彙總數字由 `mac/savings_snapshot.py` 產生，不含專案名稱。 |
-| Claude Token 用量・分析 | Claude 分析 | 今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。 |
-| Codex Token 用量・分析 | Codex 分析 | 近 30 天各模型的費用占比對回覆占比、快取輸入比例、最高日與最後用量日；大型版有每日估價與每日 token 圖。 |
-| Antigravity Token 用量・分析 | Antigravity 分析 | 各模型的輸出占比對回合占比、快取讀取占比、API 牌價估算、大型版的每日輸出與每日估價圖。 |
-| Claude Token 用量・總覽 | 一頁總覽 | 額度圓環、等你／新回覆／執行中的數量、費用估價與最大用量來源放在同一頁（小：圓環與數量；中：圓環加四行重點；大：再加 session 列與費用卡） |
-| Claude Token 用量・洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
-| Claude Token 用量・背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功） |
-| Claude Token 用量・時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
-| Claude Token 用量・紀錄 | Session 紀錄 | 各 session 的紀錄大小與 200 MB 匯出上限：150 MB 變橘、200 MB 變紅並提醒開新 session；點一列取回那個 session 的紀錄（複製接手提示，可選讀最後幾則對話） |
-| Claude Token 用量・流程 | Workflow | 還在跑的多代理工作流程：完成幾個代理、目前在哪個階段、各階段進度（✓ 完成／● 進行中／○ 還沒開始）、哪些代理在跑、跑了多久；一小時內完成的流程 |
+| Claude Token 用量・01 總覽 | 一頁總覽 | 額度圓環、等你／新回覆／執行中的數量、費用估價與最大用量來源放在同一頁（小：圓環與數量；中：圓環加四行重點；大：再加 session 列與費用卡） |
+| Claude Token 用量・02 額度 | 方案額度 | 圓環儀表、即時倒數到重置；大尺寸另有「照目前速度」：重置時大約用到多少、夠不夠用，不夠時估計幾點用完 |
+| Claude Token 用量・03 小克 | 小克 | 一隻跟著 session 狀態換表情的小寵物；體力＝5 小時額度、飽足＝今天用量、天線＝Remote Control；大尺寸另列 session 在問什麼、新回覆數與 5 小時／每週額度 |
+| Claude Token 用量・04 背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功）；大尺寸列出第一個流程的各階段進度 |
+| Claude Token 用量・05 時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
+| Claude Token 用量・06 紀錄 | Session 紀錄 | 各 session 的紀錄大小與 200 MB 匯出上限：150 MB 變橘、200 MB 變紅並提醒開新 session；點一列取回那個 session 的紀錄（複製接手提示，可選讀最後幾則對話） |
+| Claude Token 用量・07 費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
+| Claude Token 用量・08 分析 | Claude 分析 | 今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。 |
+| Claude Token 用量・09 來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac |
+| Claude Token 用量・10 節省 | Token 節省 | 起始 context 前後對照、200k 以上請求占比與分布、清除提醒次數、截圖占比、提醒門檻、子代理預設；彙總數字由 `mac/savings_snapshot.py` 產生，不含專案名稱。 |
+| Claude Token 用量・11 日曆 | 使用日曆 | 半年熱力圖（像 GitHub 的貢獻圖）、目前與最長連續天數、最忙的一週 |
+| Claude Token 用量・12 速度 | 各模型 tok/s | 生成速度、等第一個字的時間、思考與工具輸入速度（近 30 天中位數） |
+| Claude Token 用量・13 洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
+| Claude Token 用量・14 趣味 | 趣味統計 | 連續使用天數、最常用的時段、快取省下多少（依 API 定價估算）、最忙的一天 |
+| Claude Token 用量・15 花絮 | 花絮 | 工具呼叫次數與排行、對話數、夜貓指數、最長的對話、換算成幾本書 |
+| Codex Token 用量 | 總覽 | 今日與 7 天實際 tokens、30 天估價、各模型近 30 天 tokens 排行；中、大尺寸含 7 天實際 tokens |
+| Codex Token 用量・01 額度 | 額度 | 5 小時與每週額度（含重置時間） |
+| Codex Token 用量・02 紀錄 | Session 紀錄 | 各 Codex session 的大小與最後活動；點一列取回紀錄、複製接手提示 |
+| Codex Token 用量・03 費用 | API 估價 | 今日、近 7 天、近 30 天與各模型照 OpenAI API 牌價的估算（訂閱制不按 token 計費）；各模型回覆占比，大尺寸有每日估價與每日 token 圖 |
+| Codex Token 用量・04 日曆 | 使用日曆 | 近期每天的實際 tokens 與有 Codex 紀錄的天數、最近活躍日 |
+| Codex Token 用量・05 速度 | 各模型 tok/s | 各模型生成速度 p50 tok/s 與樣本數（含 TTFT 與推論；輸出 ≥100 token、1–600 秒；與 Claude 的生成速度不能直接比） |
+| Codex Token 用量・06 洞察 | 背後的數據 | 快取命中率、推論（reasoning）占輸出比例、近 30 天輸入輸出、主力模型回覆分佈 |
+| Antigravity Token 用量 | 總覽 | 主力模型 tok/s、今日輸出、最快的模型；大尺寸列各模型整體、p50、≥1k 速度與樣本數 |
+| Antigravity Token 用量・01 分析 | Antigravity 分析 | 各模型的輸出占比對回合占比、快取讀取占比、API 牌價估算、大型版的每日輸出與每日估價圖；快取命中率、回合數與平均輸出 |
+| Antigravity Token 用量・02 日曆 | 使用日曆 | 近期每天的輸出量熱力圖 |
 
 Codex 與 Antigravity 的頁面各是獨立腳本（資料檔分別是 `codex-usage.json`、`antigravity-usage.json`），沒有該工具的使用紀錄時不會產生資料檔，也不影響 Claude 各頁。
 

@@ -979,9 +979,25 @@ if os.path.isdir(widget_dir):
     # chooses the page instead of typing a Parameter. The copies follow the main script in iCloud (also after an
     # in-app update) and are rewritten only when their content differs. USAGE_WIDGET_PAGE_SCRIPTS=0 turns this off.
     here = os.path.dirname(os.path.abspath(__file__))
-    CLAUDE_PAGES = ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "來源", "總覽", "節省", "分析")
-    CODEX_PAGES = ("分析", "總覽", "額度", "速度", "費用", "日曆", "洞察", "紀錄")
-    ANTIGRAVITY_PAGES = ("分析", "總覽", "速度", "日曆", "洞察")
+    # Numbered so the Script picker lists them in this order.
+    CLAUDE_PAGES = ("01 總覽", "02 額度", "03 小克", "04 背景", "05 時間", "06 紀錄", "07 費用", "08 分析", "09 來源",
+                    "10 節省", "11 日曆", "12 速度", "13 洞察", "14 趣味", "15 花絮")
+    CODEX_PAGES = ("01 額度", "02 紀錄", "03 費用", "04 日曆", "05 速度", "06 洞察")
+    ANTIGRAVITY_PAGES = ("01 分析", "02 日曆")
+    # Page copies of earlier versions, removed once; only files that are our own script (they hold pageFromName).
+    OLD_PAGES = {"Claude Token 用量": "趣味 更多 狀態 寵物 額度 日曆 洞察 速度 費用 背景 時間 流程 紀錄 來源 總覽 節省 分析 Codex",
+                 "Codex Token 用量": "分析 總覽 額度 速度 費用 日曆 洞察 紀錄",
+                 "Antigravity Token 用量": "分析 總覽 速度 日曆 洞察"}
+    for name, old in OLD_PAGES.items():
+        for page in old.split():
+            copy = os.path.join(widget_dir, "%s・%s.js" % (name, page))
+            try:
+                with open(copy, encoding="utf-8") as f:
+                    if "pageFromName" not in f.read():
+                        continue
+                os.remove(copy)
+            except OSError:
+                pass
     for name, pages in (("Claude Token 用量", CLAUDE_PAGES), ("Codex Token 用量", CODEX_PAGES),
                         ("Antigravity Token 用量", ANTIGRAVITY_PAGES)):
         script_src = os.path.join(here, name + ".js")
@@ -1012,10 +1028,6 @@ if os.path.isdir(widget_dir):
                     pass
                 with open(copy, "w", encoding="utf-8") as f:
                     f.write(main_code)
-    # The Claude script no longer has a Codex page; the copy an earlier version made would only show the usage page.
-    old_copy = os.path.join(widget_dir, "Claude Token 用量・Codex.js")
-    if os.path.exists(old_copy):
-        os.remove(old_copy)
     today = now.date()
     def total(lo, hi):
         t = [0, 0, 0, 0, 0]

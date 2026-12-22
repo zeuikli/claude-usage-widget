@@ -49,7 +49,7 @@ head = '''// Variables used by Scriptable.
 // icon-color: light-blue; icon-glyph: chart-line;
 // Codex token 用量小工具（獨立腳本）。資料來自 Mac 上 ~/.claude/token-usage/export_usage.py
 // 寫到 iCloud Drive 的 codex-usage.json（Mac 每 5 分鐘更新一次）；與 Claude Token 用量互不相干。
-// 頁面：在「編輯小工具」的 Script 選「Codex Token 用量」（預設頁）或「Codex Token 用量・<頁名>」（額度、紀錄）。
+// 頁面：在「編輯小工具」的 Script 選「Codex Token 用量」（預設頁）或「Codex Token 用量・<編號> <頁名>」（額度、紀錄、費用、日曆、速度、洞察）。
 // 本檔的繪圖共用部分由 tools/build_codex_script.py 從 Claude 腳本切出；Codex 專屬部分在該工具裡。
 
 const fm = FileManager.iCloud();
@@ -129,66 +129,6 @@ function codexRecordsPage(w, d, family) {
   w.addSpacer();
   if (big) label(w, "點一列取回那個 session 的紀錄", 9, C.dim);
 }
-function codexOverviewPage(w, d, family) {
-  if (!hasCodex(d)) return oldData(w, "Codex 總覽", d, "還沒有 Codex 資料");
-  const cx = d.codex, t = cx.tokens || {}, main = codexMain(d);
-  header(w, d, "Codex 總覽");
-  w.addSpacer(gap(6));
-  if (family === "small") {
-    label(w, "今日實際 Tokens", 9, C.dim, "bold");
-    label(w, fmt((t.today && t.today.actual) || 0), 26, C.actual, "round");
-    w.addSpacer();
-    label(w, "7 天 " + fmt((t.last7 && t.last7.actual) || 0), 10, C.text);
-    if (main) label(w, codexModelName(main.model) + " " + codexSpeedText(main), 9, C.dim);
-    return;
-  }
-  const big = family === "large";
-  const row = w.addStack();
-  row.spacing = gap(8);
-  const cards = [
-    ["今日實際", fmt((t.today && t.today.actual) || 0), "30 天 " + fmt((t.last30 && t.last30.actual) || 0), C.actual],
-    ["7 天實際", fmt((t.last7 && t.last7.actual) || 0), main ? codexModelName(main.model) : "—", C.cache],
-  ];
-  if (big) cards.push(["30 天估價", codexCost(d, "last30") || "—", "API 等效", C.good]);
-  cards.forEach(([k, v, sub, col]) => {
-    const c = row.addStack();
-    c.layoutVertically();
-    c.backgroundColor = C.card;
-    c.cornerRadius = 10;
-    c.setPadding(7, 9, 7, 9);
-    label(c, k, 9, C.dim, "bold");
-    label(c, v, big ? 20 : 18, col, "round");
-    label(c, sub, 8, C.dim);
-  });
-  w.addSpacer(gap(8));
-  const list = (cx.models || []).filter(m => m.last30 && m.last30.actual > 0)
-    .sort((a, b) => b.last30.actual - a.last30.actual).slice(0, big ? 6 : 3);
-  const maxV = Math.max(1, ...list.map(m => m.last30.actual));
-  const cw = contentWidth();
-  label(w, "各模型近 30 天實際 Tokens", 9, C.dim, "bold");
-  w.addSpacer(gap(4));
-  list.forEach((m, i) => {
-    const r = w.addStack();
-    r.centerAlignContent();
-    label(r, codexModelName(m.model), 10, i === 0 ? C.text : C.dim, i === 0 ? "bold" : undefined).size = new Size(106, 0);
-    r.addSpacer();
-    const frac = Math.max(0.04, m.last30.actual / maxV);
-    const barBox = r.addStack();
-    barBox.size = new Size(Math.max(40, cw - 190), 6);
-    barBox.backgroundColor = C.track;
-    barBox.cornerRadius = 3;
-    const fill = barBox.addStack();
-    fill.size = new Size(Math.max(6, Math.round((cw - 190) * frac)), 6);
-    fill.backgroundColor = i === 0 ? C.actual : i === 1 ? C.cache : C.good;
-    fill.cornerRadius = 3;
-    barBox.addSpacer();
-    r.addSpacer(gap(6));
-    label(r, fmt(m.last30.actual), 10, C.text, "bold").size = new Size(64, 0);
-    w.addSpacer(gap(big ? 5 : 3));
-  });
-  w.addSpacer();
-  label(w, "Codex・近 30 天統計", 8, C.dim);
-}
 function codexSpeedPage(w, d, family) {
   if (!hasCodex(d)) return oldData(w, "Codex 速度", d, "還沒有 Codex 資料");
   const list = (d.codex.models || []).filter(m => m.speed && m.speed.p50 > 0)
@@ -235,57 +175,6 @@ function codexSpeedPage(w, d, family) {
   w.addSpacer();
   label(w, "統計條件：output ≥ 100 tok、1–600 s", 8, C.dim);
 }
-// 分析：哪個模型占回覆、哪個占費用；用量集中在哪天。
-function codexAnalysisPage(w, d, family) {
-  const c = d && d.codex;
-  if (!c || !c.tokens) return oldData(w, "Codex 分析", d, "暫時沒有 Codex 資料");
-  const models = c.models || [];
-  const replies = models.reduce((a, m) => a + (m.last30.responses || 0), 0);
-  const total = models.reduce((a, m) => a + ((m.cost && m.cost.last30) || 0), 0);
-  const pct = (x, t) => t ? Math.round(x / t * 100) : 0;
-  const rows = models.map(m => [m.model, pct((m.cost && m.cost.last30) || 0, total), pct(m.last30.responses || 0, replies), m.priced])
-    .sort((a, b) => b[1] - a[1]);
-  const line = r => r[0] + "　" + (r[3] ? "費用 " + r[1] + "%" : "未定價") + "・回覆 " + r[2] + "%";
-  const cached = pct(c.tokens.last30.cached || 0, c.tokens.last30.input || 0);
-  const days = (c.daily_cost || []).filter(x => x[1] > 0);
-  const peak = days.reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0]);
-  const lastDay = (c.daily_actual || []).filter(x => x[1] > 0).map(x => x[0]).pop();
-  const money = n => "$" + Math.round(n).toLocaleString("en-US");
-  header(w, d, family === "small" ? "分析" : "Codex 分析（近 30 天）");
-  w.addSpacer(gap(6));
-  if (family === "small") {
-    label(w, "API 估價", 10, C.actual, "bold");
-    label(w, money(total), 26, C.text, "round");
-    label(w, "快取輸入 " + cached + "%", 9, C.dim);
-    w.addSpacer();
-    if (rows.length) {
-      label(w, rows[0][0], 10, C.text, "bold");
-      label(w, "費用 " + rows[0][1] + "%・回覆 " + rows[0][2] + "%", 9, C.dim);
-    }
-    return;
-  }
-  label(w, "估價 " + money(total) + "・回覆 " + replies.toLocaleString("en-US") + "・快取輸入 " + cached + "%", 11, C.text, "bold");
-  w.addSpacer(gap(6));
-  rows.slice(0, family === "large" ? (shortLarge() ? 3 : 5) : 3).forEach(r => { label(w, line(r), 11, C.text); w.addSpacer(2); });
-  if (family === "large") {
-    const chart = (title, series, color) => {
-      if (!series.length) return;
-      w.addSpacer(gap(6));
-      label(w, title, 10, C.dim, "bold");
-      w.addSpacer(3);
-      const n = series.length, cw = contentWidth();
-      addImg(w, labeledBars(series.map(x => x[1]), color, cw, 28, [[0, md(series[0][0])], [Math.floor(n / 2), md(series[Math.floor(n / 2)][0])], [n - 1, md(series[n - 1][0])]]), cw, 40);
-    };
-    chart("每日估價（近 30 天）", c.daily_cost || [], C.actual);
-    if (!shortLarge()) chart("每日實際 token", c.daily_actual || [], C.cache);
-    w.addSpacer(gap(8));
-    label(w, "有用量 " + days.length + " 天" + (peak[0] ? "・最高 " + md(peak[0]) + " " + money(peak[1]) : ""), 10, C.dim);
-    label(w, lastDay ? "最後用量 " + md(lastDay) : "近 30 天沒有用量", 10, C.dim);
-    label(w, "估價是 API 牌價換算，ChatGPT 方案不按 token 計費", 9, C.dim);
-  }
-  w.addSpacer();
-}
-
 function codexCostPage(w, d, family) {
   if (!hasCodex(d)) return oldData(w, "Codex 費用", d, "還沒有 Codex 資料");
   header(w, d, "Codex 費用");
@@ -313,7 +202,8 @@ function codexCostPage(w, d, family) {
     });
   w.addSpacer(gap(8));
   const list = (d.codex.models || []).filter(m => m.cost && m.cost.last30 > 0)
-    .sort((a, b) => b.cost.last30 - a.cost.last30).slice(0, big ? 7 : 3);
+    .sort((a, b) => b.cost.last30 - a.cost.last30).slice(0, big ? (shortLarge() ? 3 : 5) : 3);
+  const replies = (d.codex.models || []).reduce((a, m) => a + ((m.last30 && m.last30.responses) || 0), 0);
   label(w, "各模型近 30 天估價（OpenAI API 牌價估算）", 9, C.dim, "bold");
   w.addSpacer(gap(4));
   list.forEach((m, i) => {
@@ -321,9 +211,21 @@ function codexCostPage(w, d, family) {
     r.centerAlignContent();
     label(r, codexModelName(m.model), 10, i === 0 ? C.text : C.dim, i === 0 ? "bold" : undefined);
     r.addSpacer();
-    label(r, codexMoney(m.cost.last30), 10, C.text, "bold");
+    label(r, codexMoney(m.cost.last30) + (replies ? "・回覆 " + Math.round((m.last30.responses || 0) / replies * 100) + "%" : ""), 10, C.text, "bold");
     w.addSpacer(gap(big ? 5 : 3));
   });
+  if (big) {
+    const chart = (title, series, color) => {
+      if (!series.length) return;
+      w.addSpacer(gap(6));
+      label(w, title, 9, C.dim, "bold");
+      w.addSpacer(3);
+      const n = series.length, cw = contentWidth();
+      addImg(w, labeledBars(series.map(x => x[1]), color, cw, 26, [[0, md(series[0][0])], [Math.floor(n / 2), md(series[Math.floor(n / 2)][0])], [n - 1, md(series[n - 1][0])]]), cw, 38);
+    };
+    chart("每日估價（近 30 天）", d.codex.daily_cost || [], C.actual);
+    if (!shortLarge()) chart("每日實際 token", d.codex.daily_actual || [], C.cache);
+  }
   w.addSpacer();
   label(w, "訂閱制不按 token 計費，此為 API 等效估算", 8, C.dim);
 }
@@ -671,14 +573,13 @@ async function settingsPage(data) {
 main = '''
 // ---------- 主程式 ----------
 const PAGES = [
-  ["分析", codexAnalysisPage],
-  ["總覽", codexOverviewPage],
+  ["總覽", codexPage],
   ["額度", codexLimitsPage],
-  ["速度", codexSpeedPage],
+  ["紀錄", codexRecordsPage],
   ["費用", codexCostPage],
   ["日曆", codexCalendarPage],
+  ["速度", codexSpeedPage],
   ["洞察", codexInsightsPage],
-  ["紀錄", codexRecordsPage],
 ];
 // Page copies made by the Mac are named "Codex Token 用量・<頁名>", so they pick their page from their own name.
 function pageFromName() {
@@ -688,11 +589,9 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\\s+/g, "").toLowerCase();
-  if (p.includes("分析") || p.includes("analy")) return codexAnalysisPage;
-  if (p.includes("總覽") || p.includes("overview")) return codexOverviewPage;
   if (p.includes("額度") || p.includes("limit")) return codexLimitsPage;
   if (p.includes("速度") || p.includes("speed") || p.includes("tok")) return codexSpeedPage;
-  if (p.includes("費用") || p.includes("cost") || p.includes("price")) return codexCostPage;
+  if (p.includes("費用") || p.includes("分析") || p.includes("analy") || p.includes("cost") || p.includes("price")) return codexCostPage;
   if (p.includes("日曆") || p.includes("calendar") || p.includes("cal")) return codexCalendarPage;
   if (p.includes("洞察") || p.includes("insight")) return codexInsightsPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("session")) return codexRecordsPage;

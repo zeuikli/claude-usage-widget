@@ -3,7 +3,7 @@
 // icon-color: deep-brown; icon-glyph: chart-bar;
 // Claude token 用量小工具。資料來自 Mac 上 ~/.claude/token-usage/export_usage.py
 // 寫到 iCloud Drive 的 claude-usage.json（Mac 每 5 分鐘更新一次）。
-// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<頁名>」（趣味、更多、狀態、寵物、額度、日曆、洞察、速度、費用、背景、時間、流程、紀錄、來源、總覽、節省、分析）。
+// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<編號> <頁名>」（總覽、額度、小克、背景、時間、紀錄、費用、分析、來源、節省、日曆、速度、洞察、趣味、花絮）。
 
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "claude-usage.json");
@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.7";
+const VERSION = "2026.12.22.8";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -809,69 +809,6 @@ function morePage(w, d, family) {
   tile(g, "30 天寫出", (books >= 10 ? Math.round(books) : books.toFixed(1)) + " 本書", "一本 10 萬字粗估", C.cache, tw, 20);
 }
 
-function statusPage(w, d, family) {
-  w.url = "claude://";  // tap outside a session row: open the Claude app
-  if (!d.live) return oldData(w, "Claude 狀態", d);
-  const c = counts(d), live = d.live;
-  if (family === "small") {
-    header(w, d, "狀態");
-    w.addSpacer(gap(8));
-    const r = w.addStack();
-    [["等你", c.waiting, c.waiting ? C.warn : C.dim], ["新回覆", c.unread, C.cache],
-     [c.bgTasks ? "執行・背景 " + c.bgTasks : "執行中", c.running, C.good]].forEach(([t, n, col], i) => {
-      if (i) r.addSpacer();
-      const s = r.addStack();
-      s.layoutVertically();
-      label(s, String(n), 26, col, "round");
-      label(s, t, 9, C.dim, "bold");
-    });
-    w.addSpacer();
-    heartbeatLine(w, d, 10, true);
-    w.addSpacer(gap(3));
-    const five = mainLimits(d)[0];
-    if (five) label(w, five.label + " " + limitPct(five) + "%・" + resetText(five, true), 9, C.dim);
-    return;
-  }
-  const cw = contentWidth(), big = family === "large";
-  header(w, d, "Claude 工作狀態");
-  w.addSpacer(gap(6));
-  tiles(w, [
-    // Medium has no room for a second line in the tiles: the background count goes in the running tile's title.
-    // Large gives the running tile a second line, and the others a blank one so the three stay the same height.
-    ["等你回應", c.waiting + " 個", big && c.bgTasks ? " " : "", c.waiting ? C.warn : C.dim],
-    ["有新回覆", c.unread + " 個", big && c.bgTasks ? " " : "", C.cache],
-    [!big && c.bgTasks ? "執行中・背景 " + c.bgTasks : "執行中", c.running + " 個", "", C.good],
-  ], cw, family === "large" ? 22 : 16);
-  // Large: one line with the background task breakdown over all sessions.
-  if (family === "large" && c.bgTasks) {
-    w.addSpacer(gap(6));
-    label(w, "背景工作 " + c.bgTasks + " 個（" + c.bgSessions + " 個 session）" + (bgKindText(c.bgKinds) ? "：" + bgKindText(c.bgKinds) : ""), 11, C.good);
-  }
-
-  w.addSpacer(gap(family === "large" ? 14 : 6));
-  // Large: four rows, or three when the background and agent lines above take their place.
-  const max = family === "large" ? (shortLarge() ? 2 : c.bgTasks || d.agents ? 3 : 4) : shortMedium() ? 1 : 2;
-  if (!live.length) label(w, "目前沒有執行中或等你回應的 session", family === "large" ? 13 : 11, C.dim);
-  live.slice(0, max).forEach(x => { sessionCard(w, x, cw, family === "large"); w.addSpacer(gap(family === "large" ? 6 : 4)); });
-  const more = [];
-  if (live.length > max) more.push("還有 " + (live.length - max) + " 個");
-  if (more.length && family === "large") label(w, more.join("・"), 11, C.dim);
-  w.addSpacer();
-  if (family === "large") {
-    heartbeatLine(w, d, 12, !heartbeat(d).ok);  // problems: the first one only, so the line fits
-    w.addSpacer(gap(6));
-    limitsLine(w, d, 12);
-  } else {
-    const f = w.addStack();
-    f.centerAlignContent();
-    heartbeatLine(f, d, 9, true);
-    f.addSpacer();
-    const five = mainLimits(d)[0];
-    if (more.length) label(f, more.join("・"), 9, C.dim);
-    else if (five) label(f, five.label + " " + limitPct(five) + "%・" + resetText(five, true), 9, C.dim);
-  }
-}
-
 // ---- 寵物頁：小克 ----
 function petMood(d) {
   const c = counts(d);
@@ -969,11 +906,14 @@ function petPage(w, d, family) {
     const order = { question: 0, approval: 0, decide: 0, unread: 1, running: 2 };
     const rows = (d.live || []).slice().sort((a, b) => order[a.state] - order[b.state]).slice(0, 3);
     if (rows.length) {
-      label(w, "小克幫你看著", 12, C.dim, "bold");
+      const unread = counts(d).unread;
+      label(w, "小克幫你看著" + (unread ? "・新回覆 " + unread + " 個" : ""), 12, C.dim, "bold");
       w.addSpacer(gap(6));
-      rows.forEach((x, i) => { if (i) w.addSpacer(gap(shortLarge() ? 5 : 8)); sessionCard(w, x, cw, false); });
+      rows.forEach((x, i) => { if (i) w.addSpacer(gap(shortLarge() ? 5 : 8)); sessionCard(w, x, cw, i === 0 && !shortLarge()); });  // only the first row says what it asks: three rows must fit
     } else label(w, "沒有在跑或等你的 session，小克在發呆。", 13, C.dim);
     w.addSpacer();
+    limitsLine(w, d, 11);
+    w.addSpacer(gap(3));
     const f = w.addStack();
     f.centerAlignContent();
     heartbeatLine(f, d, 11, true);
@@ -1816,11 +1756,15 @@ function backgroundPage(w, d, family) {
   // Large: the rows are taller now (bigger text, two detail lines), so two or three fit, fewer on a short widget.
   const max = big ? (recent.length ? (shortLarge() ? 1 : 2) : (shortLarge() ? 2 : 3)) : shortMedium() ? 1 : 2;
   if (!tasks.length) label(w, "目前沒有在跑的背景工作", big ? 13 : 11, C.dim);
-  tasks.slice(0, max).forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(gap(big ? 6 : 4)); });
+  const flow = big && !shortLarge() ? tasks.find(t => t.kind === "workflow" && t.workflow) : null;
+  if (flow) { workflowCard(w, flow, cw, true); w.addSpacer(gap(6)); }
+  const shown = flow ? [] : tasks.slice(0, max);  // the phase list takes the rows' room
+  shown.forEach(t => { bgTaskRow(w, t, cw, big); w.addSpacer(gap(big ? 6 : 4)); });
   // 「還有 N 個在跑」: the 在跑 tile already counts them on medium; on large it shares the 剛完成 heading's line.
-  const more = tasks.length > max ? "還有 " + (tasks.length - max) + " 個在跑" : "";
-  if (big && more && !recent.length) label(w, more, 12, C.dim);
-  if (big && recent.length) {
+  const hidden = tasks.length - shown.length - (flow ? 1 : 0);
+  const more = hidden > 0 ? "還有 " + hidden + " 個在跑" : "";
+  if (big && more && (!recent.length || flow)) label(w, more, 12, C.dim);
+  if (big && recent.length && !flow) {  // with a running flow's phases there is no room; the tile has the count
     w.addSpacer(gap(6));
     const hr = w.addStack();
     hr.centerAlignContent();
@@ -1986,60 +1930,6 @@ function workflowCard(w, t, width, big) {
   c.addSpacer(gap(3));
   label(c, t.session, 11, C.dim);
 }
-function workflowPage(w, d, family) {
-  w.url = "claude://";
-  if (!("bg_tasks" in d)) return oldData(w, "Workflow", d);
-  const flows = (d.bg_tasks || []).filter(t => t.kind === "workflow");
-  const done = (d.bg_recent || []).filter(t => t.kind === "workflow");
-  if (family === "small") {
-    header(w, d, "Workflow");
-    w.addSpacer(gap(4));
-    const t = flows[0];
-    if (!t) {
-      label(w, "沒有在跑", 18, C.dim, "round");
-      w.addSpacer();
-      if (done.length) label(w, "一小時內完成 " + done.length + " 個", 10, C.dim);
-      return;
-    }
-    const tt = label(w, t.label || "Workflow", 11, C.text, "bold");
-    tt.lineLimit = 2;
-    tt.minimumScaleFactor = 1;  // two lines, then … : never smaller than 11 pt
-    w.addSpacer(gap(3));
-    label(w, (t.agents_done || 0) + "／" + (t.agents_total || 0) + " 個代理", 18, C.good, "round");
-    addImg(w, progress(smallWidth(), Math.round((t.agents_done || 0) / Math.max(1, t.agents_total || 0) * 100), C.good, 5), smallWidth(), 5);
-    w.addSpacer();
-    if (t.workflow && t.workflow.phase) label(w, "階段 " + t.workflow.phase, 10, C.dim, "bold");
-    if (flows.length > 1) label(w, "還有 " + (flows.length - 1) + " 個流程", 9, C.dim);
-    else if (t.started) label(w, "已跑 " + elapsedText(t.started), 10, C.dim);
-    return;
-  }
-  const cw = contentWidth(), big = family === "large";
-  header(w, d, "Workflow");
-  w.addSpacer(gap(6));
-  if (!flows.length) label(w, "目前沒有在跑的 Workflow", big ? 13 : 11, C.dim);
-  // One flow per widget: the large card lists every phase, so a second one would not fit.
-  const max = 1;
-  flows.slice(0, max).forEach((t, i) => { if (i) w.addSpacer(gap(6)); workflowCard(w, t, cw, big); });
-  if (flows.length > max) { w.addSpacer(gap(4)); label(w, "還有 " + (flows.length - max) + " 個流程", big ? 11 : 9, C.dim); }
-  if (big && done.length) {
-    w.addSpacer(gap(8));
-    label(w, "一小時內完成", 11, C.dim, "bold");
-    done.slice(0, 2).forEach(t => {
-      const r = w.addStack();
-      r.centerAlignContent();
-      const ok = t.status === "completed";
-      sym(r, ok ? "checkmark.circle.fill" : "xmark.circle.fill", 11, ok ? C.good : C.bad, ok ? "✓" : "✗");
-      r.addSpacer(gap(5));
-      label(r, t.label || "Workflow", 11, C.text);
-      r.addSpacer();
-      label(r, shortTime(t.ended).split(" ")[1], 10, C.dim);
-    });
-  }
-  w.addSpacer();
-  if (big) label(w, agentText(d), 10, C.dim);
-  else heartbeatLine(w, d, 9, true);
-}
-
 // ---- 紀錄：各 session 的紀錄大小（匯出上限 200 MB，該開新 session 時提醒），點一列取回那個 session 的紀錄 ----
 const SIZE_WARN = 150, SIZE_LIMIT = 200;  // MB (decimal), the transcript .jsonl alone, as Export counts it
 function sizeColor(mb) { return mb >= SIZE_LIMIT ? C.bad : mb >= SIZE_WARN ? C.warn : C.good; }
@@ -2494,7 +2384,7 @@ function analysisPage(w, d, family) {
   w.addSpacer();
 }
 
-const PAGES = [["分析", analysisPage], ["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["來源", sourcesPage], ["節省", savingsPage], ["總覽", overviewPage]];
+const PAGES = [["用量", usagePage], ["總覽", overviewPage], ["額度", limitsPage], ["小克", petPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["紀錄", recordsPage], ["費用", costPage], ["分析", analysisPage], ["來源", sourcesPage], ["節省", savingsPage], ["日曆", calendarPage], ["速度", speedPage], ["洞察", insightPage], ["趣味", funPage], ["花絮", morePage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2509,8 +2399,7 @@ function pickPage(param) {
   if (p.includes("總覽") || p.includes("overview")) return overviewPage;
   if (p.includes("來源") || p.includes("source")) return sourcesPage;
   if (p.includes("節省") || p.includes("saving")) return savingsPage;
-  if (p.includes("流程") || p.includes("workflow")) return workflowPage;
-  if (p.includes("背景") || p.includes("background")) return backgroundPage;
+  if (p.includes("背景") || p.includes("background") || p.includes("流程") || p.includes("workflow")) return backgroundPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("transcript")) return recordsPage;
   if (p.includes("時間") || p.includes("session")) return sessionTimePage;
   if (p.includes("費用") || p.includes("cost")) return costPage;
@@ -2518,9 +2407,8 @@ function pickPage(param) {
   if (p.includes("洞察") || p.includes("insight")) return insightPage;
   if (p.includes("日曆") || p.includes("calendar")) return calendarPage;
   if (p.includes("額度") || p.includes("limit")) return limitsPage;
-  if (p.includes("寵物") || p.includes("小克") || p.includes("pet")) return petPage;
-  if (p.includes("狀態") || p.includes("status")) return statusPage;
-  if (p.includes("更多") || p.includes("more")) return morePage;
+  if (p.includes("寵物") || p.includes("小克") || p.includes("pet") || p.includes("狀態") || p.includes("status")) return petPage;
+  if (p.includes("花絮") || p.includes("更多") || p.includes("more")) return morePage;
   if (p.includes("趣") || p.includes("fun")) return funPage;
   return usagePage;
 }

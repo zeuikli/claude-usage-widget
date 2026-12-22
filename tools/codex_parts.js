@@ -124,7 +124,7 @@ function codexPage(w, d, family) {
     addImg(w, labeledBars(vals, C.cache, cw, 26, [[0, md(da[0][0])], [Math.floor(n / 2), md(da[Math.floor(n / 2)][0])], [n - 1, md(da[n - 1][0])]], n - 1), cw, 38);
   }
   w.addSpacer();
-  label(w, cost ? "今日 " + cost + "・30 天 " + (cost30 || "—") + "（API 估算）" : "沒有牌價可估費用", 9, C.dim);
+  label(w, "7 天 " + fmt((t.last7 && t.last7.actual) || 0) + (cost ? "・估價 今日 " + cost + "・30 天 " + (cost30 || "—") : "・沒有牌價可估費用"), 9, C.dim);
 }
 // App: one row per model (tokens, speed, estimate), plus where the numbers come from.
 async function codexDetail(d) {

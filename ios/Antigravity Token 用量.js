@@ -5,12 +5,12 @@
 // 資料來自 Mac 上 ~/.claude/token-usage/export_usage.py（mac/antigravity_usage.py）
 // 寫到 iCloud Drive 的 antigravity-usage.json（每 5 分鐘更新一次）。
 // 頁面：預設顯示「Antigravity 總覽」（KPI + tok/s 排行 + 7 天輸出）；
-// 在 Parameter 填「速度」或建立「Antigravity Token 用量・速度」可顯示純速度明細頁。
+// 其他頁：Script 選「Antigravity Token 用量・01 分析」或「・02 日曆」。
 
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.22.7";
+const VERSION = "2026.12.22.8";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -252,7 +252,7 @@ function overviewPage(w, data, family) {
   }
 
   w.addSpacer(8);
-  const barW = family === "large" ? 132 : 120;
+  const barW = 120;
   const kpi = w.addStack();
   kpi.spacing = 8;
   const cards = [
@@ -277,6 +277,13 @@ function overviewPage(w, data, family) {
   w.addSpacer(8);
   label(w, useLong ? "各模型長輸出速度（≥1k tok，tok/s）" : "各模型整體速度（含 TTFT，tok/s）", 9, C.dim, "bold");
   w.addSpacer(4);
+  if (family === "large") {
+    const h = w.addStack();
+    cellLabel(88, h, "模型", 8, C.dim);
+    h.addSpacer();
+    ["整體", "p50", "≥1k", "樣本"].forEach(t => cellLabel(38, h, t, 8, C.dim, undefined, "r"));
+    w.addSpacer(3);
+  }
 
   const list = models.slice(0, family === "large" ? 6 : 3);
   const maxTps = Math.max(1, ...list.map(m => pickMetric(m) || 0));
@@ -287,11 +294,15 @@ function overviewPage(w, data, family) {
     row.centerAlignContent();
     cellLabel(88, row, shortModel(m.model), 10, idx === 0 ? C.text : C.dim, idx === 0 ? "bold" : undefined);
     row.addSpacer();
-    bar(row, (val || 0) / maxTps, barW, 6, idx === 0 ? C.accent : idx === 1 ? C.accent2 : C.good);
-    row.addSpacer(6);
-    cellLabel(34, row, tps(val), 10, C.text, "bold", "r");
     if (family === "large") {
-      cellLabel(36, row, "n=" + sp.n, 8, C.dim, undefined, "r");
+      cellLabel(38, row, tps(sp.weighted), 10, C.accent, "bold", "r");
+      cellLabel(38, row, tps(sp.p50), 10, C.text, undefined, "r");
+      cellLabel(38, row, tps(sp.long_weighted), 10, C.good, "bold", "r");
+      cellLabel(38, row, String(sp.n), 9, C.dim, undefined, "r");
+    } else {
+      bar(row, (val || 0) / maxTps, barW, 6, idx === 0 ? C.accent : idx === 1 ? C.accent2 : C.good);
+      row.addSpacer(6);
+      cellLabel(34, row, tps(val), 10, C.text, "bold", "r");
     }
     w.addSpacer(family === "large" ? 5 : 3);
   });
@@ -324,45 +335,6 @@ function overviewPage(w, data, family) {
     w.addSpacer();
     label(w, "PLANNER_RESPONSE → 首個工具呼叫（1–300 s）", 8, C.dim);
   }
-}
-
-// ---------- 頁面：速度明細 ----------
-function speedPage(w, data, family) {
-  const ag = data.antigravity;
-  const models = sortedModels(ag);
-  header(w, data, "Antigravity・速度");
-  if (family === "small") {
-    overviewPage(w, data, "small");
-    return;
-  }
-  w.addSpacer(8);
-  const hdr = w.addStack();
-  hdr.centerAlignContent();
-  cellLabel(106, hdr, "模型", 9, C.dim, "bold");
-  hdr.addSpacer();
-  cellLabel(42, hdr, "加權", 9, C.dim, "bold", "r");
-  cellLabel(40, hdr, "p50", 9, C.dim, "bold", "r");
-  cellLabel(42, hdr, "≥1k", 9, C.dim, "bold", "r");
-  if (family === "large") cellLabel(40, hdr, "樣本", 9, C.dim, "bold", "r");
-  w.addSpacer(4);
-
-  models.slice(0, family === "large" ? 8 : 4).forEach((m, idx) => {
-    const sp = m.speed;
-    const r = w.addStack();
-    r.centerAlignContent();
-    r.backgroundColor = idx % 2 === 0 ? C.card : new Color("#000000", 0);
-    r.cornerRadius = 6;
-    r.setPadding(4, 6, 4, 6);
-    cellLabel(100, r, shortModel(m.model), 10, C.text, idx === 0 ? "bold" : undefined);
-    r.addSpacer();
-    cellLabel(42, r, tps(sp.weighted), 10, C.accent, "bold", "r");
-    cellLabel(40, r, tps(sp.p50), 10, C.text, undefined, "r");
-    cellLabel(42, r, tps(sp.long_weighted), 10, C.good, "bold", "r");
-    if (family === "large") cellLabel(40, r, String(sp.n), 9, C.dim, undefined, "r");
-    w.addSpacer(3);
-  });
-  w.addSpacer();
-  label(w, "單位：tok/s・含 TTFT 與思考時間・排除工具執行", 8, C.dim);
 }
 
 // ---------- 頁面：日曆 ----------
@@ -404,59 +376,6 @@ function calendarPage(w, data, family) {
   });
   w.addSpacer();
   label(w, "累計 " + (ag.conversations || 0) + " 對話・" + (ag.turns || 0) + " 回合", 8, C.dim);
-}
-
-// ---------- 頁面：洞察 ----------
-function insightsPage(w, data, family) {
-  const ag = data.antigravity;
-  const inp = ag.input || 0, cache = ag.cache_read || 0, out = ag.output || 0, turns = ag.turns || 0;
-  const hit = (inp + cache) > 0 ? Math.round((cache / (inp + cache)) * 100) : 0;
-  const avgOut = turns > 0 ? Math.round(out / turns) : 0;
-  header(w, data, "Antigravity・洞察");
-  if (family === "small") {
-    label(w, "快取命中率", 9, C.dim, "bold");
-    label(w, hit + "%", 30, C.accent2, "round");
-    w.addSpacer();
-    label(w, "平均 " + fmt(avgOut) + " tok/回合", 10, C.text);
-    label(w, (ag.conversations || 0) + " 段對話", 9, C.dim);
-    return;
-  }
-  const big = family === "large";
-  w.addSpacer(8);
-  const kpi = w.addStack();
-  kpi.spacing = 8;
-  [["快取命中率", hit + "%", C.accent2], ["平均輸出/回合", fmt(avgOut), C.accent], ["總回合數", fmt(turns), C.good]]
-    .slice(0, big ? 3 : 2).forEach(([k, v, col]) => {
-      const c = kpi.addStack();
-      c.layoutVertically();
-      c.backgroundColor = C.card;
-      c.cornerRadius = 10;
-      c.setPadding(7, 9, 7, 9);
-      label(c, k, 9, C.dim, "bold");
-      label(c, v, big ? 20 : 18, col, "round");
-    });
-  w.addSpacer(8);
-  label(w, "總輸入 " + fmt(inp) + "・快取讀取 " + fmt(cache), 10, C.text);
-  label(w, "總輸出 " + fmt(out) + "・對話 " + (ag.conversations || 0) + " 段", 10, C.dim);
-  if (big) {
-    w.addSpacer(8);
-    label(w, "各模型輸出佔比", 9, C.dim, "bold");
-    w.addSpacer(4);
-    const totalOut = Math.max(1, out);
-    (ag.models || []).slice(0, 5).forEach((m, idx) => {
-      const pct = Math.round(((m.output || 0) / totalOut) * 100);
-      const r = w.addStack();
-      r.centerAlignContent();
-      cellLabel(104, r, shortModel(m.model), 10, idx === 0 ? C.text : C.dim, idx === 0 ? "bold" : undefined);
-      r.addSpacer();
-      bar(r, (m.output || 0) / totalOut, 118, 6, idx === 0 ? C.accent : idx === 1 ? C.accent2 : C.good);
-      r.addSpacer(6);
-      cellLabel(34, r, pct + "%", 10, C.text, "bold", "r");
-      w.addSpacer(4);
-    });
-  }
-  w.addSpacer();
-  label(w, "僅統計數量與時間・不含對話內容", 8, C.dim);
 }
 
 // 分析：API 牌價估算、各模型占比、快取讀取占比、每日輸出與估價。
@@ -503,6 +422,7 @@ function analysisPage(w, data, family) {
   }
   label(w, (cost ? "30 天 " + usd(cost.last30) + partial + "・今天 " + usd(cost.today) + "・" : "") + "輸出 " + fmt(ag.output || 0) + "・快取 " + cached + "%", 11, C.text, "bold");
   w.addSpacer(6);
+  if (ag.turns && family === "large") label(w, "回合 " + fmt(ag.turns) + "・平均輸出 " + fmt(Math.round((ag.output || 0) / ag.turns)) + "／回合", 10, C.dim);
   models.slice(0, family === "large" ? 4 : 3).forEach(m => {
     label(w, shortModel(m.model) + "　輸出 " + pct(m.output, ag.output) + "%" + (m.cost === null || m.cost === undefined ? "" : "・" + usd(m.cost)), 11, C.text);
     w.addSpacer(2);
@@ -585,10 +505,8 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
-  if (p.includes("分析") || p.includes("analy")) return analysisPage;
-  if (p.includes("速度") || p.includes("speed") || p.includes("tok")) return speedPage;
+  if (p.includes("分析") || p.includes("analy") || p.includes("洞察") || p.includes("insight")) return analysisPage;
   if (p.includes("日曆") || p.includes("calendar") || p.includes("cal")) return calendarPage;
-  if (p.includes("洞察") || p.includes("insight")) return insightsPage;
   return overviewPage;
 }
 
@@ -679,11 +597,9 @@ async function settingsPage(data) {
   function render() {
     t.removeAllRows();
     addHeader("預覽");
-    sizeRow("分析", analysisPage);
     sizeRow("總覽", overviewPage);
-    sizeRow("速度", speedPage);
+    sizeRow("分析", analysisPage);
     sizeRow("日曆", calendarPage);
-    sizeRow("洞察", insightsPage);
     addAction("鎖定畫面・長方形", null, () => preview(overviewPage, data, "accessoryRectangular"));
     addAction("鎖定畫面・圓形", null, () => preview(overviewPage, data, "accessoryCircular"));
     addHeader("數據");
