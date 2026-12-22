@@ -216,6 +216,17 @@ class T(unittest.TestCase):
             self.assertEqual(out3["scan"]["parsed"], 1)
             self.assertEqual(out3["tokens"]["last30"]["responses"], 8)
 
+    def test_archived_sessions_count_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            live, arch = os.path.join(d, "sessions"), os.path.join(d, "archived_sessions")
+            os.makedirs(live)
+            os.makedirs(arch)
+            for path in (os.path.join(live, "rollout-a.jsonl"), os.path.join(arch, "rollout-a.jsonl"), os.path.join(arch, "rollout-b.jsonl")):
+                with open(path, "w") as f:
+                    f.write("\n".join(good_lines()) + "\n")
+            out = cu.collect(NOW, root=live, cache_path=os.path.join(d, "c.json"), price_cache=os.path.join(d, "none.json"), fetch_prices=False, live_limits=False)
+            self.assertEqual(out["tokens"]["last30"]["responses"], 8)      # a once, b once; the archived copy of a is skipped
+
     def test_sessions_and_text(self):
         sid = "01a25119-a73c-7311-8fc5-17f6825cda8c"
         chat = [ev(1, "response_item", {"type": "message", "id": "m", "role": "developer", "content": [{"type": "input_text", "text": "SYSTEM RULES"}]}),

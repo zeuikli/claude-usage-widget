@@ -304,6 +304,12 @@ def scan(root, cache_path, since, budget_s=90, now_ts=None):
     t0, parsed, skipped_zstd, pending = time.time(), 0, 0, 0
     live = {}
     paths = glob.glob(os.path.join(root, "**", "rollout-*.jsonl*"), recursive=True)
+    # Codex moves a session you archive out of sessions/ into its sibling archived_sessions/; its usage still counts.
+    stem = lambda p: os.path.basename(p).split(".jsonl")[0]
+    if os.path.basename(os.path.normpath(root)) == "sessions":
+        have = {stem(p) for p in paths}
+        archive = os.path.join(os.path.dirname(os.path.normpath(root)), "archived_sessions")
+        paths += [p for p in glob.glob(os.path.join(archive, "**", "rollout-*.jsonl*"), recursive=True) if stem(p) not in have]
     paths.sort(key=lambda p: -os.path.getmtime(p) if os.path.exists(p) else 0)
     for p in paths:
         try:
