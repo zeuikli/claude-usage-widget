@@ -58,7 +58,7 @@ if [ -d "$HOME/.gemini/antigravity/brain" ]; then
   ok "找到 Antigravity 紀錄（~/.gemini/antigravity/brain）：會另寫 antigravity-usage.json，給獨立的「Antigravity Token 用量」小工具腳本"
 else warn "沒有 ~/.gemini/antigravity/brain：沒用過 Antigravity，不會有 Antigravity 資料（不影響 Claude 與 Codex 各頁）"; fi
 [ -d "/Applications/Claude.app" ] && ok "Claude Desktop 已安裝" \
-  || warn "沒有 Claude Desktop：「狀態」「寵物」頁與 Remote Control 心跳需要它"
+  || warn "沒有 Claude Desktop：「小克」頁與 Remote Control 心跳需要它"
 [ "$PRE" = 1 ] && { echo; [ "$FAIL" = 0 ] && echo "安裝前檢查通過。" || echo "請先處理 [!!] 項目。"; exit "$FAIL"; }
 
 # ---- 安裝後 ----

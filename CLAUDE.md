@@ -60,7 +60,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 1. iPhone 從 App Store 安裝 **Scriptable**（免費），打開一次；設定 → Apple 帳號 → iCloud → iCloud 雲碟要開著。
 2. 在 Scriptable 腳本清單等「**Claude Token 用量**」出現（iCloud 同步可能 1–5 分鐘），點一下執行，選一頁預覽。
 3. 長按主畫面空白處 → 左上「＋」→ 搜尋 **Scriptable** → 選尺寸（建議「大」）→ 加入小工具。
-4. 長按新的小工具 →「編輯小工具」→ Script 從清單選頁面：「Claude Token 用量」＝用量頁，「Claude Token 用量・趣味／更多／狀態／寵物／額度／日曆／洞察／速度／費用」＝各頁
+4. 長按新的小工具 →「編輯小工具」→ Script 從清單選頁面：「Claude Token 用量」＝用量頁，「Claude Token 用量・<編號> <頁名>」＝其他頁（01 總覽、02 額度、03 小克、04 背景、05 時間、06 紀錄、07 費用、08 分析、09 來源、11 日曆、12 速度、13 洞察、14 趣味）
    （Mac 的背景匯出自動放好這些頁面腳本）。不需要填 Parameter。
 5. 想看多頁：加多個小工具疊成「智慧型堆疊」，上下滑切換。
 6. 選用：鎖定畫面小工具（長按鎖定畫面 → 自訂 → 加 Scriptable 小工具）、Siri 語音摘要（見 README「Siri 語音摘要」）。
@@ -84,7 +84,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 | 小工具顯示「暫時讀不到用量資料」 | `bash doctor.sh`；通常是 claude-usage.json 還沒產生或 iCloud 還沒同步 |
 | 小工具右上角時間變橘色 | 超過 90 分鐘沒更新：Mac 睡著、關機，或 iCloud 延遲 |
 | 額度頁「這次沒讀到額度」 | 沒有登入訂閱方案的 `claude` CLI；請使用者在終端機執行 `claude` 登入一次 |
-| 「狀態」「寵物」頁是空的 | 只用終端機 CLI、沒用 Claude Desktop 時正常 |
+| 「小克」頁是空的 | 只用終端機 CLI、沒用 Claude Desktop 時正常 |
 | 通知沒跳出來 | Scriptable 開在前景時 iOS 不跳橫幅（測試通知已改成 5 秒後送出）；開著專注模式時通知會收進「專注模式期間」，請使用者把 Scriptable 加進該專注模式允許的 App。設定頁「查看已排定與已送出的通知」可確認有沒有排上 |
 | 要移除 | `bash uninstall.sh`，再請使用者在 iPhone 刪掉小工具與腳本 |
 

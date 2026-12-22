@@ -1817,5 +1817,6 @@
     "before": 390
    }
   }
- }
+ },
+ "analysis": {"today": {"cost": 240.56, "main": 81.79, "sub": 158.77, "write": 110.66, "read": 81.79, "output": 48.11, "rewrite_n": 6, "rewrite_usd": 27.49}, "last30": {"cost": 3436.5, "main": 1168.41, "sub": 2268.09, "write": 1580.79, "read": 1168.41, "output": 687.3, "rewrite_n": 88, "rewrite_usd": 206.19}, "models_today": [["claude-opus-5-6", 132.31, 210], ["claude-sonnet-5-6", 72.17, 340], ["claude-fable-5-2", 24.06, 12], ["claude-haiku-5-5", 12.03, 90]], "top_session_usd": 149.15, "cycles": [["2026-11-02", 652.94, 1520000, false], ["2026-11-09", 1065.32, 2480000, false], ["2026-11-16", 927.86, 2160000, false], ["2026-11-23", 481.11, 1120000, true]]}
 }

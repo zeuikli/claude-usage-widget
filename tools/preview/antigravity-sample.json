@@ -1,1 +1,267 @@
-{"generated": "2026-12-21T10:31:49+08:00", "heartbeat": {"beat": "2026-12-21T10:31:45+08:00", "app_running": true, "reopened": false, "session_procs": 0, "rc_serve": true, "online": true, "keep_awake": true, "keep_awake_expected": true, "on_ac": true, "paused": false, "beats": 35143, "since": "2026-11-26T22:27:12+08:00", "events": [["2026-12-17T17:57:34+08:00", "Mac 醒來（中斷 8 分鐘）"], ["2026-12-21T07:46:21+08:00", "Mac 醒來（中斷 11 分鐘）"], ["2026-12-21T07:46:21+08:00", "Claude 沒開，已在背景重新打開"], ["2026-12-21T07:46:21+08:00", "連不到 Anthropic"], ["2026-12-21T07:47:22+08:00", "網路恢復"]]}, "antigravity": {"generated": "2026-12-21T10:31:49+08:00", "speed_method": "output_tokens / (first_generic_tool_call_time - planner_response_time); 1..300 s; weighted + p50 (+ long>=1000 tok, dt>=2 s)", "conversations": 22, "turns": 3397, "input": 46499866, "cache_read": 773664764, "output": 3079279, "today": {"turns": 333, "input": 5752310, "cache_read": 77300175, "output": 351326, "models": {"gemini-helium-medium": 324561, "gemini-helium-high": 26765}}, "days": {"2026-12-11": {"turns": 137, "input": 877068, "cache_read": 31405982, "output": 164038}, "2026-12-12": {"turns": 1109, "input": 6642552, "cache_read": 273299463, "output": 1017032}, "2026-12-13": {"turns": 151, "input": 1982439, "cache_read": 37536254, "output": 166418}, "2026-12-14": {"turns": 2, "input": 367417, "cache_read": 362054, "output": 687}, "2026-12-18": {"turns": 103, "input": 958748, "cache_read": 13980518, "output": 87754}, "2026-12-19": {"turns": 528, "input": 9164131, "cache_read": 118384274, "output": 461839}, "2026-12-20": {"turns": 1034, "input": 20755201, "cache_read": 221396044, "output": 830185}, "2026-12-21": {"turns": 333, "input": 5752310, "cache_read": 77300175, "output": 351326}}, "models": [{"model": "gemini-helium-medium", "conversations": 10, "turns": 1770, "input": 34724128, "cache_read": 404121517, "output": 1513133, "speed": {"n": 1372, "weighted": 163.6, "p50": 119.1, "total_output": 1251523, "total_seconds": 7649.0, "long_n": 375, "long_weighted": 276.1, "long_p50": 246.5}}, {"model": "gemini-4-neon-medium", "conversations": 4, "turns": 1393, "input": 9849684, "cache_read": 342588949, "output": 1343718, "speed": {"n": 1100, "weighted": 112.6, "p50": 74.9, "total_output": 1186072, "total_seconds": 10535.0, "long_n": 356, "long_weighted": 182.2, "long_p50": 148.3}}, {"model": "gemini-4-hydrogen-medium", "conversations": 4, "turns": 173, "input": 1418113, "cache_read": 20913501, "output": 112894, "speed": {"n": 154, "weighted": 167.4, "p50": 108.9, "total_output": 108663, "total_seconds": 649.0, "long_n": 25, "long_weighted": 254.2, "long_p50": 229.4}}, {"model": "gemini-helium-high", "conversations": 3, "turns": 55, "input": 488149, "cache_read": 6025993, "output": 105077, "speed": {"n": 50, "weighted": 276.3, "p50": 174.2, "total_output": 104727, "total_seconds": 379.0, "long_n": 18, "long_weighted": 338.9, "long_p50": 243.4}}, {"model": "gemini-4-hydrogen-tiered-high", "conversations": 2, "turns": 6, "input": 19792, "cache_read": 14804, "output": 4457, "speed": {"n": 4, "weighted": 208.9, "p50": 197.7, "total_output": 4386, "total_seconds": 21.0, "long_n": 2, "long_weighted": 217.5, "long_p50": 231.3}}], "speed": [["gemini-helium-medium", 1372, 163.6, 119.1, 375, 276.1, 246.5], ["gemini-4-neon-medium", 1100, 112.6, 74.9, 356, 182.2, 148.3], ["gemini-4-hydrogen-medium", 154, 167.4, 108.9, 25, 254.2, 229.4], ["gemini-helium-high", 50, 276.3, 174.2, 18, 338.9, 243.4], ["gemini-4-hydrogen-tiered-high", 4, 208.9, 197.7, 2, 217.5, 231.3]]}}
+{
+ "generated": "2026-12-21T10:31:49+08:00",
+ "heartbeat": {
+  "beat": "2026-12-21T10:31:45+08:00",
+  "app_running": true,
+  "reopened": false,
+  "session_procs": 0,
+  "rc_serve": true,
+  "online": true,
+  "keep_awake": true,
+  "keep_awake_expected": true,
+  "on_ac": true,
+  "paused": false,
+  "beats": 35143,
+  "since": "2026-11-26T22:27:12+08:00",
+  "events": [
+   [
+    "2026-12-17T17:57:34+08:00",
+    "Mac 醒來（中斷 8 分鐘）"
+   ],
+   [
+    "2026-12-21T07:46:21+08:00",
+    "Mac 醒來（中斷 11 分鐘）"
+   ],
+   [
+    "2026-12-21T07:46:21+08:00",
+    "Claude 沒開，已在背景重新打開"
+   ],
+   [
+    "2026-12-21T07:46:21+08:00",
+    "連不到 Anthropic"
+   ],
+   [
+    "2026-12-21T07:47:22+08:00",
+    "網路恢復"
+   ]
+  ]
+ },
+ "antigravity": {
+  "generated": "2026-12-21T10:31:49+08:00",
+  "speed_method": "output_tokens / (first_generic_tool_call_time - planner_response_time); 1..300 s; weighted + p50 (+ long>=1000 tok, dt>=2 s)",
+  "conversations": 22,
+  "turns": 3397,
+  "input": 46499866,
+  "cache_read": 773664764,
+  "output": 3079279,
+  "today": {
+   "turns": 333,
+   "input": 5752310,
+   "cache_read": 77300175,
+   "output": 351326,
+   "models": {
+    "gemini-helium-medium": 324561,
+    "gemini-helium-high": 26765
+   }
+  },
+  "days": {
+   "2026-12-11": {
+    "turns": 137,
+    "input": 877068,
+    "cache_read": 31405982,
+    "output": 164038,
+    "cost": 10.7297
+   },
+   "2026-12-12": {
+    "turns": 1109,
+    "input": 6642552,
+    "cache_read": 273299463,
+    "output": 1017032,
+    "cost": 66.5241
+   },
+   "2026-12-13": {
+    "turns": 151,
+    "input": 1982439,
+    "cache_read": 37536254,
+    "output": 166418,
+    "cost": 10.8854
+   },
+   "2026-12-14": {
+    "turns": 2,
+    "input": 367417,
+    "cache_read": 362054,
+    "output": 687,
+    "cost": 0.0449
+   },
+   "2026-12-18": {
+    "turns": 103,
+    "input": 958748,
+    "cache_read": 13980518,
+    "output": 87754,
+    "cost": 5.74
+   },
+   "2026-12-19": {
+    "turns": 528,
+    "input": 9164131,
+    "cache_read": 118384274,
+    "output": 461839,
+    "cost": 30.2089
+   },
+   "2026-12-20": {
+    "turns": 1034,
+    "input": 20755201,
+    "cache_read": 221396044,
+    "output": 830185,
+    "cost": 54.3025
+   },
+   "2026-12-21": {
+    "turns": 333,
+    "input": 5752310,
+    "cache_read": 77300175,
+    "output": 351326,
+    "cost": 22.9803
+   }
+  },
+  "models": [
+   {
+    "model": "gemini-helium-medium",
+    "conversations": 10,
+    "turns": 1770,
+    "input": 34724128,
+    "cache_read": 404121517,
+    "output": 1513133,
+    "speed": {
+     "n": 1372,
+     "weighted": 163.6,
+     "p50": 119.1,
+     "total_output": 1251523,
+     "total_seconds": 7649.0,
+     "long_n": 375,
+     "long_weighted": 276.1,
+     "long_p50": 246.5
+    },
+    "cost": 93.7438
+   },
+   {
+    "model": "gemini-4-neon-medium",
+    "conversations": 4,
+    "turns": 1393,
+    "input": 9849684,
+    "cache_read": 342588949,
+    "output": 1343718,
+    "speed": {
+     "n": 1100,
+     "weighted": 112.6,
+     "p50": 74.9,
+     "total_output": 1186072,
+     "total_seconds": 10535.0,
+     "long_n": 356,
+     "long_weighted": 182.2,
+     "long_p50": 148.3
+    },
+    "cost": 101.0932
+   },
+   {
+    "model": "gemini-4-hydrogen-medium",
+    "conversations": 4,
+    "turns": 173,
+    "input": 1418113,
+    "cache_read": 20913501,
+    "output": 112894,
+    "speed": {
+     "n": 154,
+     "weighted": 167.4,
+     "p50": 108.9,
+     "total_output": 108663,
+     "total_seconds": 649.0,
+     "long_n": 25,
+     "long_weighted": 254.2,
+     "long_p50": 229.4
+    },
+    "cost": 4.5424
+   },
+   {
+    "model": "gemini-helium-high",
+    "conversations": 3,
+    "turns": 55,
+    "input": 488149,
+    "cache_read": 6025993,
+    "output": 105077,
+    "speed": {
+     "n": 50,
+     "weighted": 276.3,
+     "p50": 174.2,
+     "total_output": 104727,
+     "total_seconds": 379.0,
+     "long_n": 18,
+     "long_weighted": 338.9,
+     "long_p50": 243.4
+    },
+    "cost": 1.9723
+   },
+   {
+    "model": "gemini-4-hydrogen-tiered-high",
+    "conversations": 2,
+    "turns": 6,
+    "input": 19792,
+    "cache_read": 14804,
+    "output": 4457,
+    "speed": {
+     "n": 4,
+     "weighted": 208.9,
+     "p50": 197.7,
+     "total_output": 4386,
+     "total_seconds": 21.0,
+     "long_n": 2,
+     "long_weighted": 217.5,
+     "long_p50": 231.3
+    },
+    "cost": 0.0642
+   }
+  ],
+  "speed": [
+   [
+    "gemini-helium-medium",
+    1372,
+    163.6,
+    119.1,
+    375,
+    276.1,
+    246.5
+   ],
+   [
+    "gemini-4-neon-medium",
+    1100,
+    112.6,
+    74.9,
+    356,
+    182.2,
+    148.3
+   ],
+   [
+    "gemini-4-hydrogen-medium",
+    154,
+    167.4,
+    108.9,
+    25,
+    254.2,
+    229.4
+   ],
+   [
+    "gemini-helium-high",
+    50,
+    276.3,
+    174.2,
+    18,
+    338.9,
+    243.4
+   ],
+   [
+    "gemini-4-hydrogen-tiered-high",
+    4,
+    208.9,
+    197.7,
+    2,
+    217.5,
+    231.3
+   ]
+  ],
+  "cost_usd": {
+   "today": 22.98,
+   "last7": 113.23,
+   "last30": 201.42
+  },
+  "prices_as_of": "2026-12-22",
+  "unpriced_models": []
+ }
+}

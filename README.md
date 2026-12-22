@@ -3,12 +3,12 @@
 把 Mac 上 Claude Code（Claude Desktop 的 Code 分頁與終端機 CLI）的使用量、方案額度和 session 狀態，
 顯示在 iPhone 主畫面的小工具上；也支援 OpenAI Codex 與 Google Antigravity，各是一個獨立的 Scriptable 腳本、各讀自己的資料檔（見「Codex」「Antigravity」兩節）。資料由 Mac 產生，經 iCloud 雲碟送到手機，不經過任何第三方伺服器。
 
-<img src="docs/images/widgets/5-pet-large.png" width="360" alt="小克的工作狀態頁">
+<img src="docs/images/widgets/5-pet-large.png" width="360" alt="小克">
 
 ```
 Mac（每 5 分鐘）                       iCloud 雲碟                    iPhone
 ~/.claude/projects 的使用紀錄  ─┐
-Claude Desktop 的 session 狀態 ─┼─▶ claude-usage.json ─▶ Scriptable 小工具（6 頁 × 3 尺寸）
+Claude Desktop 的 session 狀態 ─┼─▶ claude-usage.json ─▶ Scriptable 小工具
 claude /usage 的方案額度       ─┤
 心跳（每分鐘）                  ─┘
 ```
@@ -28,7 +28,7 @@ Claude 會：檢查環境 → 問你兩個選項（插電時是否保持清醒�
 
 1. 下載：`git clone https://github.com/zeuikli/claude-usage-widget`，或按 Code → Download ZIP 解壓縮。
 2. Mac：在資料夾裡依序執行 `bash doctor.sh --pre`、`bash install.sh`、`bash doctor.sh --wait`（全部 `[OK]` 就完成）。
-3. iPhone：安裝 Scriptable，加一個 Scriptable 小工具，Script 直接選想看的頁面（例如「Claude Token 用量・速度」）。
+3. iPhone：安裝 Scriptable，加一個 Scriptable 小工具，Script 直接選想看的頁面（例如「Claude Token 用量・12 速度」）。
 
 ## 會看到什麼
 
@@ -61,7 +61,7 @@ Codex 與 Antigravity 的頁面各是獨立腳本（資料檔分別是 `codex-us
 
 另外還有**鎖定畫面小工具**（圓形、長方形、單行）與 **Siri 語音摘要**，見下方。
 
-以下是 10 頁 × 3 種尺寸的模擬圖（示範資料，非真實帳號）。實機字型寬度會略有不同。
+以下是 各頁 × 3 種尺寸的模擬圖（示範資料，非真實帳號）。實機字型寬度會略有不同。
 
 ### 用量
 
@@ -73,31 +73,11 @@ iPhone 實機（中尺寸）：標題列右邊的 ↻ 表示整條標題列可�
 
 <img src="docs/images/app/home-medium-refresh.png" width="435" alt="iPhone 實機的用量頁中尺寸小工具，標題列右邊有重新整理圖示">
 
-### 趣味
+### 總覽
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/2-fun-small.png" width="170" alt="趣味・小"> | <img src="docs/images/widgets/2-fun-medium.png" width="340" alt="趣味・中"> | <img src="docs/images/widgets/2-fun-large.png" width="340" alt="趣味・大"> |
-
-### 更多
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/3-more-small.png" width="170" alt="更多・小"> | <img src="docs/images/widgets/3-more-medium.png" width="340" alt="更多・中"> | <img src="docs/images/widgets/3-more-large.png" width="340" alt="更多・大"> |
-
-### 狀態
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/4-status-small.png" width="170" alt="狀態・小"> | <img src="docs/images/widgets/4-status-medium.png" width="340" alt="狀態・中"> | <img src="docs/images/widgets/4-status-large.png" width="340" alt="狀態・大"> |
-
-### 寵物
-
-小克的心情跟著 session 狀態換——有人等你回應時舉手、有 session 在跑時冒汗、有新回覆時開心、深夜沒事時睡覺；頭上的天線亮綠燈代表 Remote Control 連著。
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/5-pet-small.png" width="170" alt="寵物・小"> | <img src="docs/images/widgets/5-pet-medium.png" width="340" alt="寵物・中"> | <img src="docs/images/widgets/5-pet-large.png" width="340" alt="寵物・大"> |
+| <img src="docs/images/widgets/19-overview-small.png" width="170" alt="總覽・小"> | <img src="docs/images/widgets/19-overview-medium.png" width="340" alt="總覽・中"> | <img src="docs/images/widgets/19-overview-large.png" width="340" alt="總覽・大"> |
 
 ### 額度
 
@@ -105,23 +85,17 @@ iPhone 實機（中尺寸）：標題列右邊的 ↻ 表示整條標題列可�
 | :-: | :-: | :-: |
 | <img src="docs/images/widgets/6-limits-small.png" width="170" alt="額度・小"> | <img src="docs/images/widgets/6-limits-medium.png" width="340" alt="額度・中"> | <img src="docs/images/widgets/6-limits-large.png" width="340" alt="額度・大"> |
 
-### 日曆
+### 小克
+
+小克的心情跟著 session 狀態換——有人等你回應時舉手、有 session 在跑時冒汗、有新回覆時開心、深夜沒事時睡覺；頭上的天線亮綠燈代表 Remote Control 連著。
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/7-calendar-small.png" width="170" alt="日曆・小"> | <img src="docs/images/widgets/7-calendar-medium.png" width="340" alt="日曆・中"> | <img src="docs/images/widgets/7-calendar-large.png" width="340" alt="日曆・大"> |
+| <img src="docs/images/widgets/5-pet-small.png" width="170" alt="小克・小"> | <img src="docs/images/widgets/5-pet-medium.png" width="340" alt="小克・中"> | <img src="docs/images/widgets/5-pet-large.png" width="340" alt="小克・大"> |
 
-### 洞察
+大尺寸另列 session 在問什麼、新回覆數和 5 小時／每週額度（原本的「狀態」頁併到這裡）。
 
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/9-insight-small.png" width="170" alt="洞察・小"> | <img src="docs/images/widgets/9-insight-medium.png" width="340" alt="洞察・中"> | <img src="docs/images/widgets/9-insight-large.png" width="340" alt="洞察・大"> |
-
-這些都從本機 Claude Code 紀錄算出來（近 30 天）：你送出的訊息數、每則回覆的停止原因（還要用工具，或這回合結束）、
-輸出 token 裡思考占多少與每次思考花多久、工具結果是否出錯、你按 Esc 中斷的次數、自動壓縮對話時的 token 數、
-子代理實際跑的模型、權限決定（設定自動核准／你親手核准／被擋下），以及用過的 Claude Code 版本。
-
-### 背景工作
+### 背景
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
@@ -134,7 +108,10 @@ Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著�
 - 沒有完成通知、而且輸出超過 3 小時沒有更新的（例如被直接停掉），不再算在跑。
 - 小尺寸：在跑的數量與分類、流程進度；中尺寸：兩格統計加前兩個工作；大尺寸：最多五個工作（含所屬 session 與已跑多久）和最近完成的三個。
 
-### Session 時間與代理數
+**Workflow 進度**（原本的獨立頁併到這裡；大尺寸列出第一個執行中流程的各階段）：Mac 匯出讀每個背景 Workflow 的進度紀錄（`journal.jsonl`）與腳本開頭宣告的階段：哪些代理開始了、完成了、沒有結果，各在哪個階段；
+還沒開始的階段也會列出來。「背景」頁的 Workflow 列也會顯示目前階段。
+
+### 時間
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
@@ -145,16 +122,11 @@ Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著�
 - **一般 session**：近 30 天有 3 次以上回覆的 session，工作時間的中位數。
 - **代理數**：每個子代理（Agent 工具或 Workflow 派出的）都有一個自己的紀錄檔，數紀錄檔的數量算今天與近 30 天；「在跑」是背景子代理加上還在跑的 Workflow 尚未完成的代理。狀態頁（大）、背景工作頁與洞察頁都會顯示。
 
-### Workflow
+### 紀錄
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/16-workflow-small.png" width="170" alt="Workflow・小"> | <img src="docs/images/widgets/16-workflow-medium.png" width="340" alt="Workflow・中"> | <img src="docs/images/widgets/16-workflow-large.png" width="340" alt="Workflow・大"> |
-
-Mac 匯出讀每個背景 Workflow 的進度紀錄（`journal.jsonl`）與腳本開頭宣告的階段：哪些代理開始了、完成了、沒有結果，各在哪個階段；
-還沒開始的階段也會列出來。「背景工作」頁的 Workflow 列也會顯示目前階段。
-
-### Session 紀錄
+| <img src="docs/images/widgets/22-records-small.png" width="170" alt="Session 紀錄・小"> | <img src="docs/images/widgets/22-records-medium.png" width="340" alt="Session 紀錄・中"> | <img src="docs/images/widgets/22-records-large.png" width="340" alt="Session 紀錄・大"> |
 
 每個最近 14 天、沒封存的 session 一列：紀錄（`.jsonl`）有多大、離 200 MB 還多遠。Claude Desktop 的匯出功能不接受超過 200 MB 的紀錄，
 而且紀錄這麼大時通常也該換新 session 了，所以 150 MB 變橘、200 MB 變紅，並各推播一次（設定頁可關）。
@@ -169,39 +141,6 @@ Mac 匯出讀每個背景 Workflow 的進度紀錄（`journal.jsonl`）與腳本
 直接讀 Mac 上的原始紀錄，最完整；小工具的 iCloud 備份在原始紀錄讀不到時頂上，skill 的 `backup` 指令也能讀這份備份。
 
 設定頁「取回 session 紀錄」可以隨時切換到任何一個 session。
-
-### 在 iPad 與 Mac 上
-
-| iPad（大） | iPad（特大） |
-| :-: | :-: |
-| <img src="docs/images/widgets/17-ipad-status-large.png" width="300" alt="iPad・狀態・大"> | <img src="docs/images/widgets/17-ipad-workflow-xl.png" width="600" alt="iPad・Workflow・特大"> |
-
-| Mac（中） | Mac（大） |
-| :-: | :-: |
-| <img src="docs/images/widgets/18-mac-time-medium.png" width="330" alt="Mac・Session 時間・中"> | <img src="docs/images/widgets/18-mac-pet-large.png" width="330" alt="Mac・寵物・大"> |
-
-- 寬度照 Apple 人機介面指南的小工具尺寸表算（iPhone 依螢幕大小；iPad 用裝置上的實際尺寸）。iPad 的小工具比 iPhone 窄也比較矮，文字與間距會等比縮小（文字最多縮到 72%），內容最多的幾頁在較矮的尺寸少列一段（例如狀態頁少列一個 session、費用頁不列各月份）。
-- iPad 與 Mac 的特大尺寸用大尺寸的版面，寬度拉滿。
-- Mac 沒有公布尺寸表，用 329 pt 寬（中、大）當下限，內容一定放得下。
-- 預覽器加 `&device=iphone15|ipad11|ipadmini|mac` 可以看各裝置的尺寸；發布前用它檢查過 13 頁 × 5 種裝置 × 各尺寸都沒有超出或擠在一起。
-
-### 速度
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/12-speed-small.png" width="170" alt="速度・小"> | <img src="docs/images/widgets/12-speed-medium.png" width="340" alt="速度・中"> | <img src="docs/images/widgets/12-speed-large.png" width="340" alt="速度・大"> |
-
-怎麼算的（每則回覆，近 30 天取中位數；輸出少於 200 token 或超過 10 分鐘的不計）：
-
-| 指標 | 算法 |
-| --- | --- |
-| 含等待 | 輸出 token ÷（最後一行寫入時間 − 它回應的那一行，也就是你的訊息或工具結果的時間） |
-| 等第一個字 | 第一行寫入前的時間，扣掉 Claude Code 記錄的思考時間 `thinkingDurationMs` |
-| 生成 | 輸出 token ÷（總時間 − 等第一個字），最接近模型實際的出字速度 |
-| 思考 | 思考 token（`output_tokens_details.thinking_tokens`）÷ 思考時間 |
-| 工具輸入 | 非思考的輸出 token ÷ 工具輸入串流時間（`toolInputStreamMs`） |
-
-時間戳是 Claude Code 寫入紀錄的時間，含網路延遲，所以是「你感受到的速度」而非伺服器端的純推論速度。
 
 ### 費用
 
@@ -222,15 +161,88 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 從沒成功過就用 `mac/export_usage.py` 內建的 `PRICES`，小工具寫「內建 API 牌價」。不想連網可設環境變數 `USAGE_WIDGET_PRICE_FETCH=0`。
 未計入：Fast mode、Batch、US-only 推論的加價或折扣；各月份（帳本）不分 Haiku 長提示。
 
+### 分析
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/20-analysis-small.png" width="170" alt="分析・小"> | <img src="docs/images/widgets/20-analysis-medium.png" width="340" alt="分析・中"> | <img src="docs/images/widgets/20-analysis-large.png" width="340" alt="分析・大"> |
+
+今天估價、子代理占比、子代理快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。
+
+### 來源
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/21-sources-small.png" width="170" alt="用量來源・小"> | <img src="docs/images/widgets/21-sources-medium.png" width="340" alt="用量來源・中"> | <img src="docs/images/widgets/21-sources-large.png" width="340" alt="用量來源・大"> |
+
+Mac 的 `claude /usage` 附的用量來源（近 24 小時與近 7 天，比例互相重疊）和建議；大尺寸附節省數字（起始 context、200k 以上請求、清除提醒）。
+
+### 日曆
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/7-calendar-small.png" width="170" alt="日曆・小"> | <img src="docs/images/widgets/7-calendar-medium.png" width="340" alt="日曆・中"> | <img src="docs/images/widgets/7-calendar-large.png" width="340" alt="日曆・大"> |
+
+### 速度
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/12-speed-small.png" width="170" alt="速度・小"> | <img src="docs/images/widgets/12-speed-medium.png" width="340" alt="速度・中"> | <img src="docs/images/widgets/12-speed-large.png" width="340" alt="速度・大"> |
+
+怎麼算的（每則回覆，近 30 天取中位數；輸出少於 200 token 或超過 10 分鐘的不計）：
+
+| 指標 | 算法 |
+| --- | --- |
+| 含等待 | 輸出 token ÷（最後一行寫入時間 − 它回應的那一行，也就是你的訊息或工具結果的時間） |
+| 等第一個字 | 第一行寫入前的時間，扣掉 Claude Code 記錄的思考時間 `thinkingDurationMs` |
+| 生成 | 輸出 token ÷（總時間 − 等第一個字），最接近模型實際的出字速度 |
+| 思考 | 思考 token（`output_tokens_details.thinking_tokens`）÷ 思考時間 |
+| 工具輸入 | 非思考的輸出 token ÷ 工具輸入串流時間（`toolInputStreamMs`） |
+
+時間戳是 Claude Code 寫入紀錄的時間，含網路延遲，所以是「你感受到的速度」而非伺服器端的純推論速度。
+
+### 洞察
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/9-insight-small.png" width="170" alt="洞察・小"> | <img src="docs/images/widgets/9-insight-medium.png" width="340" alt="洞察・中"> | <img src="docs/images/widgets/9-insight-large.png" width="340" alt="洞察・大"> |
+
+這些都從本機 Claude Code 紀錄算出來（近 30 天）：你送出的訊息數、每則回覆的停止原因（還要用工具，或這回合結束）、
+輸出 token 裡思考占多少與每次思考花多久、工具結果是否出錯、你按 Esc 中斷的次數、自動壓縮對話時的 token 數、
+子代理實際跑的模型、權限決定（設定自動核准／你親手核准／被擋下），以及用過的 Claude Code 版本。
+
+### 趣味
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/2-fun-small.png" width="170" alt="趣味・小"> | <img src="docs/images/widgets/2-fun-medium.png" width="340" alt="趣味・中"> | <img src="docs/images/widgets/2-fun-large.png" width="340" alt="趣味・大"> |
+
+### 在 iPad 與 Mac 上
+
+| iPad（大） | iPad（特大） |
+| :-: | :-: |
+| <img src="docs/images/widgets/17-ipad-pet-large.png" width="300" alt="iPad・小克・大"> | <img src="docs/images/widgets/17-ipad-background-xl.png" width="600" alt="iPad・背景・特大"> |
+
+| Mac（中） | Mac（大） |
+| :-: | :-: |
+| <img src="docs/images/widgets/18-mac-time-medium.png" width="330" alt="Mac・Session 時間・中"> | <img src="docs/images/widgets/18-mac-pet-large.png" width="330" alt="Mac・寵物・大"> |
+
+- 寬度照 Apple 人機介面指南的小工具尺寸表算（iPhone 依螢幕大小；iPad 用裝置上的實際尺寸）。iPad 的小工具比 iPhone 窄也比較矮，文字與間距會等比縮小（文字最多縮到 72%），內容最多的幾頁在較矮的尺寸少列一段（例如狀態頁少列一個 session、費用頁不列各月份）。
+- iPad 與 Mac 的特大尺寸用大尺寸的版面，寬度拉滿。
+- Mac 沒有公布尺寸表，用 329 pt 寬（中、大）當下限，內容一定放得下。
+- 預覽器加 `&device=iphone15|ipad11|ipadmini|mac` 可以看各裝置的尺寸；發布前用它檢查過 13 頁 × 5 種裝置 × 各尺寸都沒有超出或擠在一起。
+
 ### Codex（獨立腳本）
 
 「Codex Token 用量」讀 Mac 上 `~/.codex/sessions` 彙整出的 `codex-usage.json`，只有計數，不含對話或專案名稱；沒有 Claude 的內容。費用是照 OpenAI API 牌價估算，用 ChatGPT 方案時 Codex 並不按 token 計費。細節與限制見 [docs/codex-support.md](docs/codex-support.md)。以下是用真實計數（無任何名稱）渲染的預覽。
 
-#### 總覽
+#### 主頁
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/codex-overview-small.png" width="170" alt="總覽・小"> | <img src="docs/images/widgets/codex-overview-medium.png" width="340" alt="總覽・中"> | <img src="docs/images/widgets/codex-overview-large.png" width="340" alt="總覽・大"> |
+| <img src="docs/images/widgets/codex-overview-small.png" width="170" alt="主頁・小"> | <img src="docs/images/widgets/codex-overview-medium.png" width="340" alt="主頁・中"> | <img src="docs/images/widgets/codex-overview-large.png" width="340" alt="主頁・大"> |
+
+5 小時與每週額度、今日 token、各模型 30 天 token／tok/s／估價；大尺寸有每日 token 圖。
 
 #### 額度
 
@@ -238,11 +250,11 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 | :-: | :-: | :-: |
 | <img src="docs/images/widgets/codex-limits-small.png" width="170" alt="額度・小"> | <img src="docs/images/widgets/codex-limits-medium.png" width="340" alt="額度・中"> | <img src="docs/images/widgets/codex-limits-large.png" width="340" alt="額度・大"> |
 
-#### 速度
+#### 紀錄
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/codex-speed-small.png" width="170" alt="速度・小"> | <img src="docs/images/widgets/codex-speed-medium.png" width="340" alt="速度・中"> | <img src="docs/images/widgets/codex-speed-large.png" width="340" alt="速度・大"> |
+| <img src="docs/images/widgets/codex-records-small.png" width="170" alt="紀錄・小"> | <img src="docs/images/widgets/codex-records-medium.png" width="340" alt="紀錄・中"> | <img src="docs/images/widgets/codex-records-large.png" width="340" alt="紀錄・大"> |
 
 #### 費用
 
@@ -250,51 +262,27 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 | :-: | :-: | :-: |
 | <img src="docs/images/widgets/codex-cost-small.png" width="170" alt="費用・小"> | <img src="docs/images/widgets/codex-cost-medium.png" width="340" alt="費用・中"> | <img src="docs/images/widgets/codex-cost-large.png" width="340" alt="費用・大"> |
 
-#### 日曆
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/codex-calendar-small.png" width="170" alt="日曆・小"> | <img src="docs/images/widgets/codex-calendar-medium.png" width="340" alt="日曆・中"> | <img src="docs/images/widgets/codex-calendar-large.png" width="340" alt="日曆・大"> |
-
-#### 洞察
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/codex-insight-small.png" width="170" alt="洞察・小"> | <img src="docs/images/widgets/codex-insight-medium.png" width="340" alt="洞察・中"> | <img src="docs/images/widgets/codex-insight-large.png" width="340" alt="洞察・大"> |
-
-#### 紀錄
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/codex-records-small.png" width="170" alt="紀錄・小"> | <img src="docs/images/widgets/codex-records-medium.png" width="340" alt="紀錄・中"> | <img src="docs/images/widgets/codex-records-large.png" width="340" alt="紀錄・大"> |
+今日、近 7 天、近 30 天與各模型的 API 牌價估算與回覆占比；大尺寸有快取輸入與推論占比、每日估價與每日 token 圖。
 
 ### Antigravity（獨立腳本）
 
 「Antigravity Token 用量」讀 `~/.gemini/antigravity/brain` 的 transcript 彙整出的 `antigravity-usage.json`：只有模型名稱、token 數、回合數與速度統計。速度是「模型回應到第一個工具呼叫」的時間差（1–300 秒），含 TTFT 與思考時間，排除工具執行。
 
-#### 總覽
+#### 主頁
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/antigravity-overview-small.png" width="170" alt="總覽・小"> | <img src="docs/images/widgets/antigravity-overview-medium.png" width="340" alt="總覽・中"> | <img src="docs/images/widgets/antigravity-overview-large.png" width="340" alt="總覽・大"> |
+| <img src="docs/images/widgets/antigravity-overview-small.png" width="170" alt="主頁・小"> | <img src="docs/images/widgets/antigravity-overview-medium.png" width="340" alt="主頁・中"> | <img src="docs/images/widgets/antigravity-overview-large.png" width="340" alt="主頁・大"> |
 
-#### 速度
+主力模型 tok/s、今日輸出；大尺寸列各模型整體、p50、≥1k 速度與樣本數。
 
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/antigravity-speed-small.png" width="170" alt="速度・小"> | <img src="docs/images/widgets/antigravity-speed-medium.png" width="340" alt="速度・中"> | <img src="docs/images/widgets/antigravity-speed-large.png" width="340" alt="速度・大"> |
-
-#### 日曆
+#### 分析
 
 | 小 | 中 | 大 |
 | :-: | :-: | :-: |
-| <img src="docs/images/widgets/antigravity-calendar-small.png" width="170" alt="日曆・小"> | <img src="docs/images/widgets/antigravity-calendar-medium.png" width="340" alt="日曆・中"> | <img src="docs/images/widgets/antigravity-calendar-large.png" width="340" alt="日曆・大"> |
+| <img src="docs/images/widgets/antigravity-analysis-small.png" width="170" alt="分析・小"> | <img src="docs/images/widgets/antigravity-analysis-medium.png" width="340" alt="分析・中"> | <img src="docs/images/widgets/antigravity-analysis-large.png" width="340" alt="分析・大"> |
 
-#### 洞察
-
-| 小 | 中 | 大 |
-| :-: | :-: | :-: |
-| <img src="docs/images/widgets/antigravity-insight-small.png" width="170" alt="洞察・小"> | <img src="docs/images/widgets/antigravity-insight-medium.png" width="340" alt="洞察・中"> | <img src="docs/images/widgets/antigravity-insight-large.png" width="340" alt="洞察・大"> |
+API 牌價估算、各模型輸出占比、快取讀取占比、回合數與平均輸出；大尺寸有每日輸出與每日估價圖。
 
 ### 鎖定畫面
 
@@ -324,7 +312,7 @@ Codex 與 Antigravity 各有自己的鎖定畫面版型（選「Codex Token 用�
 
 在 Scriptable 點「Claude Token 用量」會打開設定頁，所有選項都存在 iCloud，小工具與 App 共用：
 
-<img src="docs/images/app/settings-preview.png" width="320" alt="設定頁的預覽區：13 頁各有小、中、大三個按鈕，下面是鎖定畫面">
+<img src="docs/images/app/settings-preview.png" width="320" alt="設定頁的預覽區：每頁各有小、中、大三個按鈕，下面是鎖定畫面">
 
 （預覽器模擬的設定頁：`tools/preview/?data=sample.json&settings=1&rows=16`；實機外觀以 Scriptable 為準）
 
@@ -350,7 +338,7 @@ Codex 與 Antigravity 各有自己的鎖定畫面版型（選「Codex Token 用�
 
 「幾分鐘前」與重置倒數由 iOS 即時跳動；其他數字在小工具刷新時更新（Mac 每 5 分鐘產生一次資料，
 iOS 自己決定多久刷新小工具，通常 5–30 分鐘）。用量、趣味、更多頁點一下會打開 Scriptable 立刻重抓；
-狀態、寵物、額度頁點一下會打開 Claude App（中、大尺寸點某個 session 會直接開那個 session）。
+小克、額度頁點一下會打開 Claude App（中、大尺寸點某個 session 會直接開那個 session）。
 
 ## 需要
 
@@ -358,7 +346,7 @@ iOS 自己決定多久刷新小工具，通常 5–30 分鐘）。用量、趣�
 - iPhone 安裝 [Scriptable](https://apps.apple.com/app/scriptable/id1405459188)，Mac 與 iPhone 登入同一個 Apple 帳號並開啟 iCloud 雲碟。
 - 想看 Codex：Mac 上用過 Codex CLI（有 `~/.codex/sessions`；壓縮過的紀錄要 python 3.14 的 `compression.zstd`）。想看 Antigravity：用過 Antigravity Desktop（有 `~/.gemini/antigravity/brain`）。兩者都是選用，沒有就不產生資料。
 - 額度（5 小時、每週）需要 Mac 上有登入訂閱方案的 `claude` CLI（`~/.local/bin/claude`）；沒有的話這部分會改用 Claude Desktop 最後一筆紀錄或留空。
-- 「狀態」「寵物」頁的 session 資訊來自 Claude Desktop；只用終端機 CLI 的話這兩頁會比較空。
+- 「小克」頁的 session 資訊來自 Claude Desktop；只用終端機 CLI 的話這頁會比較空。
 
 ## Mac 端安裝
 
@@ -396,7 +384,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 
 1. 打開 Scriptable，等「Claude Token 用量」出現在腳本清單（iCloud 同步可能要一兩分鐘；如果安裝 Mac 端時還沒裝 Scriptable，背景匯出會在 5 分鐘內自動補上腳本）。點一下執行，可預覽每一頁。
 2. 長按主畫面空白處 → 左上「＋」→ 搜尋 Scriptable → 選尺寸 → 加入。
-3. 長按新的小工具 → 編輯小工具：Script 選想看的頁面——「Claude Token 用量」（用量）或「Claude Token 用量・速度」等。
+3. 長按新的小工具 → 編輯小工具：Script 選想看的頁面——「Claude Token 用量」（用量）或「Claude Token 用量・12 速度」等。
 4. 想多頁，就加多個小工具，或疊成「智慧型堆疊」上下滑。
 
 選用：讓資料更常更新——「捷徑」→ 自動化 →「＋」→ App → 選常開的 App、勾「已關閉」、「立即執行」→
@@ -415,7 +403,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
   ```
 
   用瀏覽器開 `http://127.0.0.1:8765/?data=sample.json`（示範資料），一次看 10 頁 × 3 尺寸（加 `&lock=1` 看鎖定畫面）；
-  `&pages=狀態,寵物` 只看指定頁；`&device=ipad11`（或 `iphone15`、`ipadmini`、`mac`）換成其他裝置的小工具尺寸；`&settings=1` 畫出在 Scriptable 裡執行腳本時的設定頁（`&rows=16` 只畫預覽區段）；`&pages=寵物&only=large&shot=1` 只畫一個小工具（README 的圖就是這樣截的）。想看自己的資料，把 iCloud 的 `claude-usage.json` 複製到 `tools/preview/`，網址拿掉 `?data=sample.json`。
+  `&pages=小克,額度` 只看指定頁；`&device=ipad11`（或 `iphone15`、`ipadmini`、`mac`）換成其他裝置的小工具尺寸；`&settings=1` 畫出在 Scriptable 裡執行腳本時的設定頁（`&rows=16` 只畫預覽區段）；`&pages=寵物&only=large&shot=1` 只畫一個小工具（README 的圖就是這樣截的）。想看自己的資料，把 iCloud 的 `claude-usage.json` 複製到 `tools/preview/`，網址拿掉 `?data=sample.json`。
   超出邊框的會標紅框。預覽器的尺寸是在 402pt 寬的 iPhone 量的（中、大 360pt 寬，大尺寸 359pt 高），
   實機字寬會略有差異，最後以手機為準。
 - 改完把 `.js` 覆蓋到 iCloud 的 Scriptable 資料夾（或貼進 Scriptable），在 Scriptable 裡執行一次即生效。
@@ -430,7 +418,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 - Antigravity：另讀 `~/.gemini/antigravity/brain` 與 `~/.gemini/antigravity-cli/brain` 的 `transcript.jsonl`，只取模型名稱、token 數、回合數與時間戳；不輸出 prompt、思考文字、工具輸出或任何憑證，寫進獨立的 `antigravity-usage.json`。
 - 額度由 `claude -p /usage --no-session-persistence` 取得；程式本身不讀取任何登入憑證，也不呼叫模型、不花 token。
 - 「快取省下」與金額依公開 API 定價估算，不是你的實際帳單。Claude Desktop 一般聊天不在本機紀錄裡，不會被計入。
-- Claude Desktop 的 session 檔是 App 內部格式，App 改版後「狀態」「寵物」頁可能失效；其他頁不受影響。
+- Claude Desktop 的 session 檔是 App 內部格式，App 改版後「小克」頁可能失效；其他頁不受影響。
 
 ## 移除
 
