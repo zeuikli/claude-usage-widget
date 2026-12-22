@@ -1,5 +1,12 @@
 # 更新紀錄
 
+## 2026.12.22.1
+
+- 修正「更新到最新版」看似成功、版本卻沒變：GitHub 的 `VERSION` 已是 .2，但 Claude／Codex 腳本檔本身還是 .1，下載後仍是舊版。三個腳本現在版本一致。
+- 三個腳本的設定頁都新增「強制更新（重新下載最新腳本）」：不看版本號，直接從 GitHub 覆蓋主腳本與所有頁面副本；下載加時間戳記與 no-cache，避開 CDN 舊副本；完成後顯示實際寫入的版本。
+- 更新時一併改寫手機上的頁面副本（`<腳本>・<頁名>`），不必等 Mac 重寫。Antigravity 補上更新入口（原本沒有）。
+- Antigravity：標題列加上 ↻，點一下就地重新整理（iOS 17 以上），與 Claude／Codex 一致；設定頁可關閉。
+
 ## 2026.12.21.1
 
 - **新增 Antigravity 小工具**：獨立腳本「Antigravity Token 用量」（總覽、速度、日曆、洞察，另有鎖定畫面三種版型），讀 `antigravity-usage.json`；Mac 端由 `mac/antigravity_usage.py` 從 `~/.gemini/antigravity/brain` 的 transcript 彙整，只取模型、token 數、回合數與速度統計。測試：`tools/test_antigravity_usage.py`。
