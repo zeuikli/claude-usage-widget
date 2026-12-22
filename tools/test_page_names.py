@@ -7,16 +7,15 @@ ROOT = Path(__file__).resolve().parents[1]
 WANT = {
     "Claude": {"01 總覽": "overviewPage", "02 額度": "limitsPage", "03 小克": "petPage", "04 背景": "backgroundPage",
                "05 時間": "sessionTimePage", "06 紀錄": "recordsPage", "07 費用": "costPage", "08 分析": "analysisPage",
-               "09 來源": "sourcesPage", "10 節省": "savingsPage", "11 日曆": "calendarPage", "12 速度": "speedPage",
-               "13 洞察": "insightPage", "14 趣味": "funPage", "15 花絮": "morePage", "寵物": "petPage",
-               "狀態": "petPage", "流程": "backgroundPage", "更多": "morePage", "": "usagePage"},
+               "09 來源": "sourcesPage", "11 日曆": "calendarPage", "12 速度": "speedPage", "13 洞察": "insightPage",
+               "14 趣味": "funPage", "10 節省": "sourcesPage", "15 花絮": "funPage", "節省": "sourcesPage",
+               "更多": "funPage", "寵物": "petPage", "狀態": "petPage", "流程": "backgroundPage", "": "usagePage"},
     "Codex": {"01 額度": "codexLimitsPage", "02 紀錄": "codexRecordsPage", "03 費用": "codexCostPage",
-              "04 日曆": "codexCalendarPage", "05 速度": "codexSpeedPage", "06 洞察": "codexInsightsPage",
-              "分析": "codexCostPage", "總覽": "codexPage", "": "codexPage"},
-    "Antigravity": {"01 分析": "analysisPage", "02 日曆": "calendarPage", "洞察": "analysisPage",
-                    "速度": "overviewPage", "總覽": "overviewPage", "": "overviewPage"},
+              "04 日曆": "codexPage", "05 速度": "codexPage", "06 洞察": "codexCostPage", "日曆": "codexPage",
+              "速度": "codexPage", "洞察": "codexCostPage", "分析": "codexCostPage", "總覽": "codexPage", "": "codexPage"},
+    "Antigravity": {"01 分析": "analysisPage", "02 日曆": "analysisPage", "日曆": "analysisPage",
+                    "洞察": "analysisPage", "速度": "overviewPage", "總覽": "overviewPage", "": "overviewPage"},
 }
-
 
 class TestPageNames(unittest.TestCase):
     def test_pick_page(self):

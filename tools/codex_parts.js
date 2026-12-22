@@ -118,7 +118,7 @@ function codexPage(w, d, family) {
   });
   if (family === "large" && !shortLarge() && (c.daily_actual || []).length) {
     w.addSpacer(gap(8));
-    label(w, "每日 tokens（近 30 天）", 11, C.dim, "bold");
+    label(w, "每日 tokens（近 30 天・有用量 " + c.daily_actual.filter(x => x[1] > 0).length + " 天）", 11, C.dim, "bold");
     w.addSpacer(gap(4));
     const da = c.daily_actual, vals = da.map(x => x[1]), n = da.length;
     addImg(w, labeledBars(vals, C.cache, cw, 26, [[0, md(da[0][0])], [Math.floor(n / 2), md(da[Math.floor(n / 2)][0])], [n - 1, md(da[n - 1][0])]], n - 1), cw, 38);

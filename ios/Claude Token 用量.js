@@ -3,7 +3,7 @@
 // icon-color: deep-brown; icon-glyph: chart-bar;
 // Claude token 用量小工具。資料來自 Mac 上 ~/.claude/token-usage/export_usage.py
 // 寫到 iCloud Drive 的 claude-usage.json（Mac 每 5 分鐘更新一次）。
-// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<編號> <頁名>」（總覽、額度、小克、背景、時間、紀錄、費用、分析、來源、節省、日曆、速度、洞察、趣味、花絮）。
+// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<編號> <頁名>」（總覽、額度、小克、背景、時間、紀錄、費用、分析、來源、日曆、速度、洞察、趣味）。
 
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "claude-usage.json");
@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.8";
+const VERSION = "2026.12.22.9";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -726,31 +726,34 @@ function funPage(w, d, family) {
     return;
   }
   const cw = contentWidth();
+  const allR = vals.reduce((x, y) => x + y, 0) || 1;
+  const night = Math.round(vals.slice(0, 6).reduce((x, y) => x + y, 0) / allR * 100);
   header(w, d, "Claude 趣味統計");
   w.addSpacer(gap(6));
   tiles(w, [
     ["連續使用", d.streak + " 天", "30 天中 " + d.active_days + " 天", C.actual],
     ["最常用的時段", peak + " 點", "最常在週" + days[topDay], C.actual],
-    ["快取省下", saved + "%", "約省 " + usd((d.cost_nocache_usd || 0) - (d.cost_usd || 0)), C.cache],
+    ["夜貓指數", night + "%", "凌晨 0–5 點", C.cache],
   ], cw);
   w.addSpacer(gap(family === "large" ? 16 : 6));
-  if (family === "large") { label(w, "一天裡各時段的回覆數", 12, C.dim, "bold"); w.addSpacer(gap(6)); }
+  if (family === "large") { const books = ((d.last30 || {}).output || 0) / 100000; label(w, "各時段回覆數・30 天寫出約 " + (books >= 10 ? Math.round(books) : books.toFixed(1)) + " 本書", 12, C.dim, "bold"); w.addSpacer(gap(6)); }
   // The hour chart gives up height first on a short large widget (iPad).
-  hourChart(w, d, cw, family === "large" ? (shortLarge() ? 24 : 46) : shortMedium() ? 14 : 28);
+  hourChart(w, d, cw, family === "large" ? (shortLarge() ? 24 : 32) : shortMedium() ? 14 : 28);
   if (family === "medium") { w.addSpacer(); return; }
 
+  const tools = (d.tools || []).map(([n, c]) => [TOOL_NAMES[n] || n, c]).slice(0, shortLarge() ? 2 : 3);
+  if (tools.length) {
+    w.addSpacer(gap(10));
+    label(w, "最常用的工具" + (d.tool_calls ? "（共 " + fmt(d.tool_calls) + " 次）" : ""), 12, C.dim, "bold");
+    w.addSpacer(gap(5));
+    addImg(w, rankBars(tools, cw, 20, 96, fmt, 11), cw, 20 * tools.length);
+  }
   w.addSpacer();
-  const app = d.apps || {}, appTotal = (app.Desktop || 0) + (app.CLI || 0);
   const tw = Math.floor((cw - 8) / 2);
   const g1 = w.addStack(); g1.spacing = 8;
   tile(g1, "最忙的一天", md(d.busiest.date), "實際 " + fmt(d.busiest.actual), C.actual, tw, 20);
-  tile(g1, "最長的一次回覆", fmt((d.longest_reply || [0])[0]) + " token", "一次寫出的量", C.actual, tw, 20);
-  w.addSpacer(gap(shortLarge() ? 5 : 8));
-  const g2 = w.addStack(); g2.spacing = 8;
-  const top = (d.projects || [])[0];
-  tile(g2, "最常待的專案", top ? top[0] : "—", top ? num(top[2]) + " 次回覆" : "", C.cache, tw, 17);
-  tile(g2, "Desktop／CLI", appTotal ? Math.round((app.Desktop || 0) / appTotal * 100) + "%／" + Math.round((app.CLI || 0) / appTotal * 100) + "%" : "—",
-    "占實際使用", C.cache, tw, 20);
+  const ls = d.longest_session || [0, "", ""];
+  tile(g1, "最長的對話", num(ls[0]) + " 次回覆", (ls[1] || "") + (ls[2] ? "・" + md(ls[2]) : ""), C.actual, tw, 17);
 }
 
 const TOOL_NAMES = {
@@ -760,55 +763,6 @@ const TOOL_NAMES = {
   Artifact: "發布頁面", Skill: "叫用技能", advisor: "請教顧問",
   Workflow: "多代理流程", SendMessage: "傳訊息給代理", AskUserQuestion: "問你問題", ReadNotifications: "讀通知",
 };
-function morePage(w, d, family) {
-  if (!d.tools) return oldData(w, "Claude 花絮", d);
-  const L = d.last30;
-  const vals = (d.hours || []).map(x => x[0]);
-  const allR = vals.reduce((a, b) => a + b, 0) || 1;
-  const night = Math.round(vals.slice(0, 6).reduce((a, b) => a + b, 0) / allR * 100);
-  const wk = d.weekdays || [];
-  const weekend = Math.round(((wk[5] || 0) + (wk[6] || 0)) / allR * 100);
-  const perDay = Math.round(d.tool_calls / Math.max(1, d.active_days));
-  const subShare = Math.round(d.subagent_replies / allR * 100);
-  const tools = d.tools.map(([n, c]) => [TOOL_NAMES[n] || n, c]);
-  if (family === "small") {
-    header(w, d, "花絮");
-    w.addSpacer(gap(6));
-    label(w, "動手次數", 10, C.actual, "bold");
-    label(w, fmt(d.tool_calls), 26, C.text, "round");
-    label(w, "每天約 " + num(perDay) + " 次", 9, C.dim);
-    w.addSpacer();
-    label(w, "最常：" + tools[0][0] + " " + fmt(tools[0][1]), 10, C.text);
-    w.addSpacer(gap(2));
-    const r = w.addStack();
-    r.centerAlignContent();
-    label(r, "夜貓指數 ", 10, C.dim);
-    label(r, night + "%", 13, C.cache, "round");
-    return;
-  }
-  const cw = contentWidth();
-  header(w, d, "Claude 花絮");
-  w.addSpacer(gap(6));
-  tiles(w, [
-    ["動手次數", fmt(d.tool_calls), "每天約 " + num(perDay) + " 次", C.actual],
-    ["對話", d.sessions + " 個", "子代理占 " + subShare + "%", C.actual],
-    ["夜貓指數", night + "%", "凌晨 0–5 點", C.cache],
-  ], cw);
-  w.addSpacer(gap(family === "large" ? 16 : 7));
-  if (family === "large") { label(w, "最常用的工具", 12, C.dim, "bold"); w.addSpacer(gap(6)); }
-  const n = family === "large" ? (shortLarge() ? 3 : 4) : shortMedium() ? 1 : 3, rh = family === "large" ? 22 : 15;
-  addImg(w, rankBars(tools.slice(0, n), cw, rh, family === "large" ? 96 : 84, fmt, family === "large" ? 12 : 10), cw, rh * n);
-  if (family === "medium") { w.addSpacer(); return; }
-
-  w.addSpacer();
-  const tw = Math.floor((cw - 8) / 2);
-  const ls = d.longest_session || [0, "", ""];
-  const books = L.output / 100000;
-  const g = w.addStack(); g.spacing = 8;
-  tile(g, "最長的對話", num(ls[0]) + " 次回覆", (ls[1] || "") + (ls[2] ? "・" + md(ls[2]) : ""), C.actual, tw, 20);
-  tile(g, "30 天寫出", (books >= 10 ? Math.round(books) : books.toFixed(1)) + " 本書", "一本 10 萬字粗估", C.cache, tw, 20);
-}
-
 // ---- 寵物頁：小克 ----
 function petMood(d) {
   const c = counts(d);
@@ -2138,7 +2092,15 @@ function sourcesPage(w, d, family) {
   w.url = "claude://";
   if (!("usage_sources" in d)) return oldData(w, "Claude 用量來源", d);
   const wins = d.usage_sources || [];
-  if (!wins.length) return oldData(w, "Claude 用量來源", d, "這次沒讀到用量來源（/usage 沒有回傳）");
+  if (!wins.length) {
+    if (!savingsLines(d).length) return oldData(w, "Claude 用量來源", d, "這次沒讀到用量來源（/usage 沒有回傳）");
+    header(w, d, family === "small" ? "來源" : "Claude 用量來源");
+    w.addSpacer(gap(6));
+    label(w, "這次沒讀到 /usage 的用量來源", 10, C.dim).lineLimit = 2;
+    if (family !== "small") savingsBlock(w, d);
+    w.addSpacer();
+    return;
+  }
   const a = wins[0], b = wins[1];
   const top = (a.items || [])[0];
   const pct = n => n + "%";
@@ -2174,7 +2136,7 @@ function sourcesPage(w, d, family) {
     w.addSpacer(gap(i ? 8 : 12));
     label(w, winName(x) + "的來源（比例互相重疊）", 12, C.dim, "bold");
     w.addSpacer(gap(5));
-    const rows = (x.items || []).slice(0, i ? (shortLarge() ? 2 : 4) : 3).map(y => [sourceItem(y)[0], y.pct]);
+    const rows = (x.items || []).slice(0, i ? (shortLarge() ? 1 : 2) : 3).map(y => [sourceItem(y)[0], y.pct]);
     if (rows.length) addImg(w, rankBars(rows, cw, 17, 150, pct, 12, 100), cw, 17 * rows.length);
     else label(w, "沒有明顯的來源", 11, C.dim);
   });
@@ -2183,7 +2145,8 @@ function sourcesPage(w, d, family) {
   w.addSpacer(gap(3));
   const seen = new Set();
   (a.items || []).concat(b ? b.items || [] : []).map(sourceItem).filter(([n]) => !seen.has(n) && seen.add(n))
-    .slice(0, shortLarge() ? 1 : 2).forEach(([, tip]) => { const t = label(w, "・" + tip, 10, C.text); t.lineLimit = 1; });
+    .slice(0, 1).forEach(([, tip]) => { const t = label(w, "・" + tip, 10, C.text); t.lineLimit = 1; });
+  savingsBlock(w, d);
   w.addSpacer();
   const sub = (b || a).subagents || [], mcp = (b || a).mcp || [];
   const foot = [sub.length ? "子代理 " + sub.slice(0, 2).map(([n, v]) => n + " " + v + "%").join("、") : "",
@@ -2283,51 +2246,25 @@ function overviewPage(w, d, family) {
   w.addSpacer();
 }
 
-// ---- 節省：Token 節省措施的參考數字（Mac 的 savings_snapshot.py；只有彙總，沒有專案名稱） ----
-function savingsPage(w, d, family) {
-  w.url = "claude://";
+// The savings numbers, on the 來源 page: one line each.
+function savingsLines(d) {
   const s = d.savings;
-  if (!s) return oldData(w, "Token 節省", d, "這次沒有節省資料（Mac 需要較新的匯出程式）");
-  const rec = s.recorded || {}, st = rec.start_tokens, c = s.context || {}, bk = c.buckets || [];
+  if (!s) return [];
+  const rec = s.recorded || {}, st = rec.start_tokens, bk = (s.context || {}).buckets || [];
   const k = n => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
-  const drop = st && st.before ? Math.round((1 - st.after / st.before) * 100) : null;
   const long = bk.slice(2).reduce((a, x) => a + x[1], 0);
-  if (family === "small") {
-    header(w, d, "節省");
-    w.addSpacer(gap(6));
-    label(w, st ? "每次讀專案指示" : "200k 以上的請求", 10, C.actual, "bold");
-    label(w, drop !== null ? "-" + drop + "%" : long + "%", 26, C.text, "round");
-    if (st) label(w, k(st.before) + " → " + k(st.after) + " tokens", 11, C.text, "bold").lineLimit = 1;
-    w.addSpacer();
-    label(w, "近 " + s.days + " 天 " + c.requests + " 次請求", 9, C.dim).lineLimit = 1;
-    return;
-  }
-  const cw = contentWidth();
-  header(w, d, "Token 節省");
-  w.addSpacer(gap(family === "large" ? 10 : 6));
-  const items = [];
-  if (st) items.push(["起始 context", "-" + drop + "%", k(st.before) + " → " + k(st.after), C.good]);
-  items.push(["200k 以上請求", long + "%", "近 " + s.days + " 天", long >= 70 ? C.warn : C.cache]);
-  if (rec.nags) items.push(["清除提醒", rec.nags.before + " → " + rec.nags.after, "次／7 天", C.actual]);
-  tiles(w, family === "medium" ? items.slice(0, 3) : items, cw, family === "medium" ? 16 : 18);
-  w.addSpacer(gap(family === "large" ? 12 : 6));
-  const rows = bk.map(x => [x[0], x[1]]);
-  if (rows.length) {
-    if (family === "large") { label(w, "請求依 context 大小分布（%）", 12, C.dim, "bold"); w.addSpacer(gap(5)); }
-    const r = family === "medium" ? rows.slice(1, 4) : rows;
-    addImg(w, rankBars(r, cw, 17, 80, v => v + "%", 11, 100), cw, 17 * r.length);
-  }
-  if (family === "medium") return;
+  return [
+    st && st.before ? "起始 context " + k(st.before) + " → " + k(st.after) + "（-" + Math.round((1 - st.after / st.before) * 100) + "%）" : "",
+    "200k 以上請求 " + long + "%" + (rec.nags ? "・清除提醒 " + rec.nags.before + " → " + rec.nags.after : ""),
+  ].filter(Boolean);
+}
+function savingsBlock(w, d) {
+  const lines = savingsLines(d);
+  if (!lines.length) return;
   w.addSpacer(gap(8));
-  const lines = [];
-  if (s.images && s.images.count) lines.push("截圖 " + s.images.count + " 張；最大的 3 個對話有 " + (s.images.big3_share || []).join("／") + "% 是圖片");
-  if (s.hygiene) lines.push("提醒門檻：" + s.hygiene.warn_pct + "%／" + s.hygiene.hard_pct + "% context，" + s.hygiene.warn_hours + "／" + s.hygiene.hard_hours + " 小時");
-  if (s.subagent) lines.push("子代理預設：" + (s.subagent.model || "-") + "・" + (s.subagent.effort || "-"));
-  if (rec.instruction_kb) lines.push("指示檔 " + rec.instruction_kb.before + " → " + rec.instruction_kb.after + " KB");
-  if (s.disk) lines.push("可用空間 " + s.disk.free_gb + " GB" + (rec.free_gb ? "（原 " + rec.free_gb.before + "）" : "") + "・.claude " + s.disk.claude_gb + " GB");
-  lines.slice(0, shortLarge() ? 3 : 5).forEach(t => { label(w, "・" + t, 10, C.text).lineLimit = 1; });
-  w.addSpacer();
-  label(w, "實測於 " + (rec.measured || "—") + "；其餘為近 " + s.days + " 天只算這台 Mac", 9, C.dim).lineLimit = 1;
+  label(w, "節省（近 " + d.savings.days + " 天）", 12, C.dim, "bold");
+  w.addSpacer(gap(3));
+  lines.forEach(t => { label(w, "・" + t, 10, C.text).lineLimit = 1; });
 }
 
 // ---- 分析：錢花在哪（API 估價）：今天的拆分、子代理快取過期重寫、最近幾個每週額度週期 ----
@@ -2384,7 +2321,7 @@ function analysisPage(w, d, family) {
   w.addSpacer();
 }
 
-const PAGES = [["用量", usagePage], ["總覽", overviewPage], ["額度", limitsPage], ["小克", petPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["紀錄", recordsPage], ["費用", costPage], ["分析", analysisPage], ["來源", sourcesPage], ["節省", savingsPage], ["日曆", calendarPage], ["速度", speedPage], ["洞察", insightPage], ["趣味", funPage], ["花絮", morePage]];
+const PAGES = [["用量", usagePage], ["總覽", overviewPage], ["額度", limitsPage], ["小克", petPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["紀錄", recordsPage], ["費用", costPage], ["分析", analysisPage], ["來源", sourcesPage], ["日曆", calendarPage], ["速度", speedPage], ["洞察", insightPage], ["趣味", funPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2397,8 +2334,7 @@ function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
   if (p.includes("分析") || p.includes("analy")) return analysisPage;
   if (p.includes("總覽") || p.includes("overview")) return overviewPage;
-  if (p.includes("來源") || p.includes("source")) return sourcesPage;
-  if (p.includes("節省") || p.includes("saving")) return savingsPage;
+  if (p.includes("來源") || p.includes("source") || p.includes("節省") || p.includes("saving")) return sourcesPage;
   if (p.includes("背景") || p.includes("background") || p.includes("流程") || p.includes("workflow")) return backgroundPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("transcript")) return recordsPage;
   if (p.includes("時間") || p.includes("session")) return sessionTimePage;
@@ -2408,8 +2344,7 @@ function pickPage(param) {
   if (p.includes("日曆") || p.includes("calendar")) return calendarPage;
   if (p.includes("額度") || p.includes("limit")) return limitsPage;
   if (p.includes("寵物") || p.includes("小克") || p.includes("pet") || p.includes("狀態") || p.includes("status")) return petPage;
-  if (p.includes("花絮") || p.includes("更多") || p.includes("more")) return morePage;
-  if (p.includes("趣") || p.includes("fun")) return funPage;
+  if (p.includes("趣") || p.includes("fun") || p.includes("花絮") || p.includes("更多") || p.includes("more")) return funPage;
   return usagePage;
 }
 function newWidget() {

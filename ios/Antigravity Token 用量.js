@@ -5,12 +5,12 @@
 // 資料來自 Mac 上 ~/.claude/token-usage/export_usage.py（mac/antigravity_usage.py）
 // 寫到 iCloud Drive 的 antigravity-usage.json（每 5 分鐘更新一次）。
 // 頁面：預設顯示「Antigravity 總覽」（KPI + tok/s 排行 + 7 天輸出）；
-// 其他頁：Script 選「Antigravity Token 用量・01 分析」或「・02 日曆」。
+// 其他頁：Script 選「Antigravity Token 用量・01 分析」。
 
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.22.8";
+const VERSION = "2026.12.22.9";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -337,47 +337,6 @@ function overviewPage(w, data, family) {
   }
 }
 
-// ---------- 頁面：日曆 ----------
-function calendarPage(w, data, family) {
-  const ag = data.antigravity;
-  const days = ag.days || {};
-  const keys = Object.keys(days).sort().slice(-(family === "large" ? 14 : 7));
-  header(w, data, "Antigravity・日曆");
-  if (family === "small") {
-    const last = keys[keys.length - 1];
-    label(w, "今日輸出", 9, C.dim, "bold");
-    label(w, fmt((last && days[last] && days[last].output) || 0), 26, C.accent, "round");
-    w.addSpacer();
-    label(w, "近 " + Object.keys(days).length + " 天有紀錄", 9, C.dim);
-    return;
-  }
-  const big = family === "large";
-  const maxD = Math.max(1, ...keys.map(k => (days[k] && days[k].output) || 0));
-  w.addSpacer(8);
-  label(w, "近 " + keys.length + " 天每日輸出 Tokens", 9, C.dim, "bold");
-  w.addSpacer(8);
-  const chart = w.addStack();
-  chart.bottomAlignContent();
-  chart.spacing = big ? 4 : 6;
-  const cw = big ? 18 : 34;
-  keys.forEach((k, i) => {
-    const out = (days[k] && days[k].output) || 0;
-    const col = chart.addStack();
-    col.layoutVertically();
-    col.centerAlignContent();
-    const h = Math.max(4, Math.round((out / maxD) * (big ? 110 : 60)));
-    const pill = col.addStack();
-    pill.size = new Size(cw, h);
-    pill.cornerRadius = 3;
-    pill.backgroundColor = i === keys.length - 1 ? C.accent : C.accent2;
-    col.addSpacer(3);
-    if (!big || i % 2 === 0 || i === keys.length - 1) label(col, md(k), 7, C.dim);
-    else label(col, " ", 7, C.dim);
-  });
-  w.addSpacer();
-  label(w, "累計 " + (ag.conversations || 0) + " 對話・" + (ag.turns || 0) + " 回合", 8, C.dim);
-}
-
 // 分析：API 牌價估算、各模型占比、快取讀取占比、每日輸出與估價。
 function dayBars(w, values, color, width, height) {
   const ctx = new DrawContext();
@@ -505,8 +464,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
-  if (p.includes("分析") || p.includes("analy") || p.includes("洞察") || p.includes("insight")) return analysisPage;
-  if (p.includes("日曆") || p.includes("calendar") || p.includes("cal")) return calendarPage;
+  if (p.includes("分析") || p.includes("analy") || p.includes("日曆") || p.includes("cal") || p.includes("洞察") || p.includes("insight")) return analysisPage;
   return overviewPage;
 }
 
@@ -599,7 +557,6 @@ async function settingsPage(data) {
     addHeader("預覽");
     sizeRow("總覽", overviewPage);
     sizeRow("分析", analysisPage);
-    sizeRow("日曆", calendarPage);
     addAction("鎖定畫面・長方形", null, () => preview(overviewPage, data, "accessoryRectangular"));
     addAction("鎖定畫面・圓形", null, () => preview(overviewPage, data, "accessoryCircular"));
     addHeader("數據");
