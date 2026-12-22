@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.22.9";
+const VERSION = "2026.12.22.10";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -184,9 +184,13 @@ function bar(stack, ratio, width, height, color) {
   img.imageSize = new Size(width, height);
   return img;
 }
-function isStale(data) {
-  if (!data || !data.generated) return false;
-  return Date.now() - new Date(data.generated).getTime() > 90 * 60 * 1000;
+// Same wording as the Claude and Codex scripts.
+function ageLabel(stack, d, size) {
+  const gen = new Date(d.generated);
+  const mins = Math.max(0, Math.round((Date.now() - gen.getTime()) / 60000));
+  const color = mins > 90 ? C.warn : C.dim;
+  const text = mins < 1 ? "剛剛" : mins < 60 ? mins + " 分鐘前" : mins < 1440 ? Math.floor(mins / 60) + " 小時前" : shortTime(d.generated);
+  label(stack, text, size, color);
 }
 function header(w, data, title) {
   const h = w.addStack();
@@ -196,7 +200,7 @@ function header(w, data, title) {
   label(h, title || "Antigravity", 12, C.text, "bold");
   h.addSpacer();
   if (data && data.generated) {
-    label(h, shortTime(data.generated), 10, isStale(data) ? C.warn : C.dim);
+    ageLabel(h, data, 10);
   }
   // Tap the title bar to reload the widget in place (stack action, iOS 17+); same as the Claude and Codex scripts.
   if (SETTINGS.refreshButton && typeof h.setAction === "function") {
