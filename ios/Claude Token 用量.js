@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.21.1";
+const VERSION = "2026.12.22.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1624,14 +1624,29 @@ function hasUpdate() { return SETTINGS.checkUpdates && newer(MEMO.latest, VERSIO
 
 // Replace this script with the newest one from GitHub (only when you tap it in the settings page).
 async function selfUpdate() {
-  const r = new Request("https://raw.githubusercontent.com/" + REPO + "/main/ios/" + encodeURIComponent("Claude Token 用量.js"));
+  // Cache-busting query + no-cache header: raw.githubusercontent.com may serve an older copy for a few minutes.
+  const r = new Request("https://raw.githubusercontent.com/" + REPO + "/main/ios/" + encodeURIComponent(MAIN_SCRIPT + ".js") + "?t=" + Date.now());
   r.timeoutInterval = 20;
+  r.headers = { "Cache-Control": "no-cache" };
   const code = await r.loadString();
-  if (!code.includes("Script.setWidget") || !code.includes("const VERSION")) throw new Error("下載的內容不像這個小工具");
-  // A page copy ("Claude Token 用量・速度") updates the main script; the Mac rewrites the copies from it.
-  const own = module.filename;
-  const target = fm.fileName(own).includes("・") ? fm.joinPath(fm.documentsDirectory(), MAIN_SCRIPT + ".js") : own;
-  fm.writeString(target, code);
+  const m = code.match(/const VERSION = "([^"]+)"/);
+  if (!code.includes("Script.setWidget") || !m) throw new Error("下載的內容不像這個小工具");
+  // Write the main script and every page copy ("<name>・<頁名>"), so the phone does not wait for the Mac to rewrite them.
+  const dir = fm.documentsDirectory();
+  fm.writeString(fm.joinPath(dir, MAIN_SCRIPT + ".js"), code);
+  let copies = 0;
+  for (const f of fm.listContents(dir)) {
+    if (f.startsWith(MAIN_SCRIPT + "・") && f.endsWith(".js")) { fm.writeString(fm.joinPath(dir, f), code); copies++; }
+  }
+  return { version: m[1], copies };
+}
+async function forceUpdate() {
+  try {
+    const res = await selfUpdate();
+    MEMO.latest = res.version; MEMO.checkedAt = Date.now(); writeJSON(STATE_PATH, MEMO);
+    const stale = newer(VERSION, res.version) ? "\n注意：GitHub 上的腳本（" + res.version + "）比目前的（" + VERSION + "）舊。" : "";
+    await info("已寫入 " + res.version, "含 " + res.copies + " 個頁面副本。請關掉 Scriptable 後重新執行，小工具要重新選一次腳本才會換新。" + stale);
+  } catch (e) { await info("更新失敗", String(e)); }
 }
 
 // ---------- App 裡的設定頁 ----------
@@ -1727,9 +1742,8 @@ async function settingsPage(data) {
     toggle("checkUpdates", "自動檢查新版", "每 12 小時讀一次 GitHub 上的版本號，不傳出任何資料");
     action("目前 " + VERSION + (MEMO.latest ? "・GitHub 最新 " + MEMO.latest : ""), "點一下立刻檢查", async () => {
       await checkUpdate(); writeJSON(STATE_PATH, MEMO); });
-    if (hasUpdate()) action("更新到 " + MEMO.latest, "從 GitHub 下載新版取代這個腳本，完成後重新執行", async () => {
-      try { await selfUpdate(); const a = new Alert(); a.title = "已更新"; a.message = "請關掉後重新執行腳本。"; a.addAction("好"); await a.present(); }
-      catch (e) { const a = new Alert(); a.title = "更新失敗"; a.message = String(e); a.addAction("好"); await a.present(); } }, true);
+    if (hasUpdate()) action("更新到 " + MEMO.latest, "從 GitHub 下載新版取代這個腳本與頁面副本", forceUpdate, true);
+    action("強制更新（重新下載最新腳本）", "不看版本號，直接從 GitHub 覆蓋這個腳本與所有頁面副本", forceUpdate, true);
     t.reload();
   }
   render();

@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.21.2";
+const VERSION = "2026.12.22.1";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -31,6 +31,36 @@ const DEFAULTS = {
   metric: "weighted",      // weighted | long_weighted
   refreshButton: true,     // 點標題列就地重畫（iOS 17 以上）
 };
+
+// ---------- 更新 ----------
+const REPO = "zeuikli/claude-usage-widget";
+const MAIN_SCRIPT = "Antigravity Token 用量";
+async function info(title, message) {
+  const a = new Alert();
+  a.title = title;
+  a.message = message;
+  a.addAction("好");
+  await a.present();
+}
+// Force-download the newest script from GitHub, ignoring the version number. The cache-busting query and no-cache
+// header avoid a stale CDN copy. Writes the main script and every page copy ("<name>・<頁名>").
+async function forceUpdate() {
+  try {
+    const r = new Request("https://raw.githubusercontent.com/" + REPO + "/main/ios/" + encodeURIComponent(MAIN_SCRIPT + ".js") + "?t=" + Date.now());
+    r.timeoutInterval = 20;
+    r.headers = { "Cache-Control": "no-cache" };
+    const code = await r.loadString();
+    const m = code.match(/const VERSION = "([^"]+)"/);
+    if (!code.includes("Script.setWidget") || !m) throw new Error("下載的內容不像這個小工具");
+    const dir = fm.documentsDirectory();
+    fm.writeString(fm.joinPath(dir, MAIN_SCRIPT + ".js"), code);
+    let copies = 0;
+    for (const f of fm.listContents(dir)) {
+      if (f.startsWith(MAIN_SCRIPT + "・") && f.endsWith(".js")) { fm.writeString(fm.joinPath(dir, f), code); copies++; }
+    }
+    await info("已寫入 " + m[1], "含 " + copies + " 個頁面副本。請關掉 Scriptable 後重新執行，小工具要重新選一次腳本才會換新。");
+  } catch (e) { await info("更新失敗", String(e)); }
+}
 
 function readJSON(p) {
   try { return fm.fileExists(p) ? JSON.parse(fm.readString(p)) || {} : {}; } catch (e) { return {}; }
@@ -609,6 +639,7 @@ async function settingsPage(data) {
     );
     addHeader("版本");
     addAction("Antigravity Token 用量 " + VERSION, "資料來源：antigravity-usage.json", () => {});
+    addAction("強制更新（重新下載最新腳本）", "不看版本號，直接從 GitHub 覆蓋這個腳本與所有頁面副本", forceUpdate);
   }
   render();
   await t.present(true);
