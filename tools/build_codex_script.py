@@ -266,8 +266,18 @@ function codexAnalysisPage(w, d, family) {
   }
   label(w, "估價 " + money(total) + "・回覆 " + replies.toLocaleString("en-US") + "・快取輸入 " + cached + "%", 11, C.text, "bold");
   w.addSpacer(gap(6));
-  rows.slice(0, family === "large" ? 6 : 3).forEach(r => { label(w, line(r), 11, C.text); w.addSpacer(2); });
+  rows.slice(0, family === "large" ? (shortLarge() ? 3 : 5) : 3).forEach(r => { label(w, line(r), 11, C.text); w.addSpacer(2); });
   if (family === "large") {
+    const chart = (title, series, color) => {
+      if (!series.length) return;
+      w.addSpacer(gap(6));
+      label(w, title, 10, C.dim, "bold");
+      w.addSpacer(3);
+      const n = series.length, cw = contentWidth();
+      addImg(w, labeledBars(series.map(x => x[1]), color, cw, 28, [[0, md(series[0][0])], [Math.floor(n / 2), md(series[Math.floor(n / 2)][0])], [n - 1, md(series[n - 1][0])]]), cw, 40);
+    };
+    chart("每日估價（近 30 天）", c.daily_cost || [], C.actual);
+    if (!shortLarge()) chart("每日實際 token", c.daily_actual || [], C.cache);
     w.addSpacer(gap(8));
     label(w, "有用量 " + days.length + " 天" + (peak[0] ? "・最高 " + md(peak[0]) + " " + money(peak[1]) : ""), 10, C.dim);
     label(w, lastDay ? "最後用量 " + md(lastDay) : "近 30 天沒有用量", 10, C.dim);

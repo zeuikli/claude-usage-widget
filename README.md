@@ -59,8 +59,8 @@ Claude 小工具有十七頁（Codex 與 Antigravity 另外是各自獨立的腳
 | Claude Token 用量・來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac |
 | Claude Token 用量・節省 | Token 節省 | 起始 context 前後對照、200k 以上請求占比與分布、清除提醒次數、截圖占比、提醒門檻、子代理預設；彙總數字由 `mac/savings_snapshot.py` 產生，不含專案名稱。 |
 | Claude Token 用量・分析 | Claude 分析 | 今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。 |
-| Codex Token 用量・分析 | Codex 分析 | 近 30 天各模型的費用占比對回覆占比、快取輸入比例、最高日與最後用量日。 |
-| Antigravity Token 用量・分析 | Antigravity 分析 | 各模型的輸出占比對回合占比、快取讀取占比、最高日；沒有牌價，不估金額。 |
+| Codex Token 用量・分析 | Codex 分析 | 近 30 天各模型的費用占比對回覆占比、快取輸入比例、最高日與最後用量日；大型版有每日估價與每日 token 圖。 |
+| Antigravity Token 用量・分析 | Antigravity 分析 | 各模型的輸出占比對回合占比、快取讀取占比、API 牌價估算、大型版的每日輸出與每日估價圖。 |
 | Claude Token 用量・總覽 | 一頁總覽 | 額度圓環、等你／新回覆／執行中的數量、費用估價與最大用量來源放在同一頁（小：圓環與數量；中：圓環加四行重點；大：再加 session 列與費用卡） |
 | Claude Token 用量・洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
 | Claude Token 用量・背景 | 背景工作 | 還在跑的背景指令、子代理、多代理流程：各跑了多久、流程完成幾個代理、屬於哪個 session；最近一小時完成的（成功或沒成功） |
@@ -438,7 +438,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 - 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結。
   若標題或專案名稱敏感，分享截圖前請留意。
 - Codex：另讀 `~/.codex/sessions` 與 `~/.codex/archived_sessions` 的 `rollout-*.jsonl(.zst)`，只取 token 計數、時間、模型名稱與額度百分比；不輸出 cwd、專案名稱、session 標題或 prompt。每天向 `developers.openai.com` 讀一次公開牌價頁。「同步對話文字」開啟時才讀最新 8 個 Codex session 的訊息文字（不含工具輸出與系統文字），寫進獨立的 `codex-transcripts.json`（Claude 的對話文字在 `claude-transcripts.json`）；預設關閉。
-- Antigravity：另讀 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`，只取模型名稱、token 數、回合數與時間戳；不輸出 prompt、思考文字、工具輸出或任何憑證，寫進獨立的 `antigravity-usage.json`。
+- Antigravity：另讀 `~/.gemini/antigravity/brain` 與 `~/.gemini/antigravity-cli/brain` 的 `transcript.jsonl`，只取模型名稱、token 數、回合數與時間戳；不輸出 prompt、思考文字、工具輸出或任何憑證，寫進獨立的 `antigravity-usage.json`。
 - 額度由 `claude -p /usage --no-session-persistence` 取得；程式本身不讀取任何登入憑證，也不呼叫模型、不花 token。
 - 「快取省下」與金額依公開 API 定價估算，不是你的實際帳單。Claude Desktop 一般聊天不在本機紀錄裡，不會被計入。
 - Claude Desktop 的 session 檔是 App 內部格式，App 改版後「狀態」「寵物」頁可能失效；其他頁不受影響。

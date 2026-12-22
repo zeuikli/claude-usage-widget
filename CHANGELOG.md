@@ -1,5 +1,11 @@
 # 更新紀錄
 
+## 2026.12.22.6
+
+- Codex、Antigravity 的大型「分析」頁補上每日圖表。
+- Antigravity 加上 API 牌價估算（Gemini 4 Neon／Helium／Hydrogen 與 Claude Sonnet 5.5，2026-12-22 讀取；紀錄裡的思考層級後綴假設不影響價格；沒列到的模型不估）。
+- Antigravity 納入 CLI 的紀錄（`~/.gemini/antigravity-cli/brain`）。
+
 ## 2026.12.22.5
 
 - 三個工具各新增「分析」頁（`…用量・分析`）。Claude：今天估價、子代理占比、子代理快取過期重寫（閒置超過 5 分鐘後重寫 10 萬 token 以上）、今天各模型、成本組成、最近四個每週額度週期。Codex：各模型費用占比對回覆占比。Antigravity：各模型輸出占比、快取讀取占比。

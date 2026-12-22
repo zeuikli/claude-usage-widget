@@ -66,6 +66,11 @@ class TestAntigravityUsage(unittest.TestCase):
             self.assertEqual(m["speed"]["long_n"], 1)
             self.assertAlmostEqual(m["speed"]["long_weighted"], 300.0, places=1)
 
+    def test_cost(self):
+        self.assertAlmostEqual(ag.turn_cost("gemini-4-neon-medium", 1_000_000, 1_000_000, 1_000_000), 18.15)
+        self.assertAlmostEqual(ag.turn_cost("gemini-4-hydrogen-tiered-high", 2_000_000, 0, 0), 3.0)
+        self.assertIsNone(ag.turn_cost("gemini-9-unknown-high", 1, 1, 1))
+
     def test_missing_dir(self):
         self.assertIsNone(ag.collect(brain_dir=Path("/nonexistent/antigravity/brain")))
 

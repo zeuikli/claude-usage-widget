@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.22.5";
+const VERSION = "2026.12.22.6";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -459,21 +459,41 @@ function insightsPage(w, data, family) {
   label(w, "僅統計數量與時間・不含對話內容", 8, C.dim);
 }
 
-// 分析：各模型的輸出占比與回合占比、快取讀取占比、最高的一天。沒有牌價資料，所以不估金額。
+// 分析：API 牌價估算、各模型占比、快取讀取占比、每日輸出與估價。
+function dayBars(w, values, color, width, height) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+  const max = Math.max(1e-9, ...values), step = width / values.length;
+  values.forEach((v, i) => {
+    const h = v > 0 ? Math.max(2, v / max * height) : 1;
+    ctx.setFillColor(v > 0 ? color : C.track);
+    const p = new Path();
+    p.addRoundedRect(new Rect(i * step, height - h, Math.max(1, step - 2), h), 1, 1);
+    ctx.addPath(p);
+    ctx.fillPath();
+  });
+  const img = w.addImage(ctx.getImage());
+  img.imageSize = new Size(width, height);
+}
 function analysisPage(w, data, family) {
   const ag = data.antigravity;
   const models = (ag.models || []).slice().sort((a, b) => (b.output || 0) - (a.output || 0));
   const pct = (x, t) => t ? Math.round(x / t * 100) : 0;
   const cached = pct(ag.cache_read || 0, (ag.cache_read || 0) + (ag.input || 0));
-  const days = Object.keys(ag.days || {}).filter(k => ag.days[k].output > 0).sort();
-  const peak = days.reduce((a, k) => (!a || ag.days[k].output > ag.days[a].output ? k : a), "");
-  const day = k => k.slice(5).replace("-", "/");
+  const usd = n => "$" + Math.round(n).toLocaleString("en-US");
+  const cost = ag.cost_usd;
+  const partial = (ag.unpriced_models || []).length ? "＊" : "";
+  const byDay = ag.days || {};
+  const days = Object.keys(byDay).filter(k => byDay[k].output > 0).sort();
+  const peak = days.reduce((a, k) => (!a || byDay[k].output > byDay[a].output ? k : a), "");
   header(w, data, family === "small" ? "分析" : "Antigravity 分析");
   w.addSpacer(6);
   if (family === "small") {
-    label(w, "快取讀取占比", 10, C.dim, "bold");
-    label(w, cached + "%", 26, C.text, "round");
-    label(w, "總輸出 " + fmt(ag.output || 0), 9, C.dim);
+    label(w, cost ? "30 天 API 估價" : "快取讀取占比", 10, C.dim, "bold");
+    label(w, cost ? usd(cost.last30) + partial : cached + "%", 26, C.text, "round");
+    label(w, "輸出 " + fmt(ag.output || 0) + "・快取 " + cached + "%", 9, C.dim);
     w.addSpacer();
     if (models.length) {
       label(w, shortModel(models[0].model), 10, C.text, "bold");
@@ -481,16 +501,30 @@ function analysisPage(w, data, family) {
     }
     return;
   }
-  label(w, "輸出 " + fmt(ag.output || 0) + "・回合 " + (ag.turns || 0).toLocaleString("en-US") + "・快取讀取 " + cached + "%", 11, C.text, "bold");
+  label(w, (cost ? "30 天 " + usd(cost.last30) + partial + "・今天 " + usd(cost.today) + "・" : "") + "輸出 " + fmt(ag.output || 0) + "・快取 " + cached + "%", 11, C.text, "bold");
   w.addSpacer(6);
-  models.slice(0, family === "large" ? 6 : 3).forEach(m => {
-    label(w, shortModel(m.model) + "　輸出 " + pct(m.output, ag.output) + "%・回合 " + pct(m.turns, ag.turns) + "%", 11, C.text);
+  models.slice(0, family === "large" ? 4 : 3).forEach(m => {
+    label(w, shortModel(m.model) + "　輸出 " + pct(m.output, ag.output) + "%" + (m.cost === null || m.cost === undefined ? "" : "・" + usd(m.cost)), 11, C.text);
     w.addSpacer(2);
   });
   if (family === "large") {
-    w.addSpacer(8);
-    label(w, "有用量 " + days.length + " 天" + (peak ? "・最高 " + day(peak) + " 輸出 " + fmt(ag.days[peak].output) : ""), 10, C.dim);
-    label(w, days.length ? "最後用量 " + day(days[days.length - 1]) : "沒有用量", 10, C.dim);
+    const end = new Date(data.generated);
+    const last = [...Array(30)].map((_, i) => {
+      const t = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 29 + i);
+      return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+    });
+    // iPad and Mac large widgets are narrower and shorter than an iPhone's.
+    const small = Device.isPad() || Device.screenSize().height < 700, chartW = small ? 240 : 270, chartH = small ? 24 : 34;
+    const chart = (title, key, color) => {
+      w.addSpacer(8);
+      label(w, title, 10, C.dim, "bold");
+      w.addSpacer(3);
+      dayBars(w, last.map(k => (byDay[k] && byDay[k][key]) || 0), color, chartW, chartH);
+    };
+    chart("每日輸出（近 30 天）" + (peak ? "・最高 " + md(peak) + " " + fmt(byDay[peak].output) : ""), "output", C.accent);
+    if (cost) chart("每日估價（API 牌價 " + md(ag.prices_as_of) + "）", "cost", C.accent2);
+    w.addSpacer(3);
+    label(w, md(last[0]) + " – " + md(last[29]) + "・最後用量 " + (days.length ? md(days[days.length - 1]) : "無"), 9, C.dim);
   }
   w.addSpacer();
 }

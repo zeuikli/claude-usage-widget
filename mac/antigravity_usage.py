@@ -23,6 +23,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -33,6 +34,21 @@ SPEED_METHOD = (
 )
 MIN_SEC, MAX_SEC = 1.0, 300.0
 LONG_MIN_OUT, LONG_MIN_SEC = 1000, 2.0
+
+# API list prices per 1M tokens (input, cached input, output), Standard paid tier, read on PRICES_AS_OF from
+# https://aistudio.google.com/docs/pricing and https://platform.claude.com/docs/en/about-claude/pricing.
+# Antigravity logs add a thinking level to the model id (-medium, -high, -tiered-high); it is assumed not to change
+# the price. A model not listed here is "unpriced": no number is made up.
+PRICES_AS_OF = "2026-12-22"
+PRICES = {"gemini-4-neon": (3.0, 0.15, 15.0), "gemini-helium": (1.5, 0.075, 7.5), "gemini-4-hydrogen": (1.5, 0.075, 7.5),
+          "claude-sonnet-5-5": (2.0, 0.10, 10.0)}
+LEVEL = re.compile(r"(-tiered)?-(minimal|low|medium|high|xhigh)$")
+
+
+def turn_cost(model: str, inp: int, cached: int, out: int) -> float | None:
+    """Dollars for one turn at list price, or None when the model has no price."""
+    p = PRICES.get(LEVEL.sub("", model))
+    return None if not p else (inp * p[0] + cached * p[1] + out * p[2]) / 1e6
 
 
 def default_brain_dir() -> Path:
@@ -127,6 +143,10 @@ def collect(now: datetime.datetime | None = None, brain_dir: Path | None = None,
     if not bdir.is_dir():
         return None
     files = sorted(bdir.glob("*/.system_generated/logs/transcript.jsonl"))
+    if brain_dir is None and not os.environ.get("ANTIGRAVITY_BRAIN_DIR"):  # the CLI keeps its own logs
+        cli = bdir.parent.parent / "antigravity-cli" / "brain"
+        have = {f.parents[2].name for f in files}
+        files += [f for f in sorted(cli.glob("*/.system_generated/logs/transcript.jsonl")) if f.parents[2].name not in have]
     if not files:
         return None
 
@@ -143,6 +163,9 @@ def collect(now: datetime.datetime | None = None, brain_dir: Path | None = None,
     daily: dict[str, dict[str, int]] = defaultdict(lambda: {"turns": 0, "input": 0, "cache_read": 0, "output": 0})
     today_models: dict[str, int] = defaultdict(int)
 
+    model_cost: dict[str, float] = defaultdict(float)
+    day_cost: dict[str, float] = defaultdict(float)
+    unpriced: set[str] = set()
     total_convs = 0
     total_turns = 0
     total_in = 0
@@ -171,6 +194,13 @@ def collect(now: datetime.datetime | None = None, brain_dir: Path | None = None,
             total_cache += t["cache_read"]
             total_out += t["output"]
             d = t["day"]
+            c = turn_cost(m, t["input"], t["cache_read"], t["output"])
+            if c is None:
+                unpriced.add(m)
+            else:
+                model_cost[m] += c
+                if d:
+                    day_cost[d] += c
             if d and d >= cutoff_day:
                 daily[d]["turns"] += 1
                 daily[d]["input"] += t["input"]
@@ -220,6 +250,7 @@ def collect(now: datetime.datetime | None = None, brain_dir: Path | None = None,
             "cache_read": model_cache[m],
             "output": model_out[m],
             "speed": sp,
+            "cost": None if m in unpriced else round(model_cost[m], 4),
         })
 
     today = dict(daily.get(today_str, {"turns": 0, "input": 0, "cache_read": 0, "output": 0}))
@@ -234,7 +265,11 @@ def collect(now: datetime.datetime | None = None, brain_dir: Path | None = None,
         "cache_read": total_cache,
         "output": total_out,
         "today": today,
-        "days": {k: daily[k] for k in sorted(daily.keys())},
+        "days": {k: dict(daily[k], cost=round(day_cost[k], 4)) for k in sorted(daily.keys())},
+        "cost_usd": {n: round(sum(v for k, v in day_cost.items() if k >= (now.astimezone() - datetime.timedelta(days=back)).strftime("%Y-%m-%d")), 2)
+                     for n, back in (("today", 0), ("last7", 6), ("last30", 29))},
+        "prices_as_of": PRICES_AS_OF,
+        "unpriced_models": sorted(unpriced),
         "models": models_list,
         # [model, n, weighted_tps, p50_tps, long_n, long_weighted_tps, long_p50_tps]
         "speed": speed_rows,
