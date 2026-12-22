@@ -13,7 +13,7 @@ const FIX = QQ0().get("fix") ? QQ0().get("fix").split(",") : new URLSearchParams
 const QQ = new URLSearchParams(location.search);
 const DEVS = QQ.get("dev") ? QQ.get("dev").split(",") : ["iphonese", "iphonemini", "iphonepromax", "ipadmini"];
 const JS = QQ.get("js") || "w.js";
-const PAGES = ",趣味,更多,狀態,寵物,額度,日曆,洞察,速度,費用,背景,時間,流程,紀錄,Codex,來源,總覽";
+const PAGES = ",趣味,更多,狀態,寵物,額度,日曆,洞察,速度,費用,背景,時間,流程,紀錄,Codex,來源,總覽,節省,分析";
 const CRIT = /Codex|Cx|%|重置|tok\/s|\$|天後|小時後|分後|估|未定價|今日|每週|5h|週 /;
 const run = (fix, dev, extra) => new Promise(res => {
   const f = document.createElement("iframe");

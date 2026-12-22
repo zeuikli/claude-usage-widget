@@ -3,7 +3,7 @@
 // icon-color: deep-brown; icon-glyph: chart-bar;
 // Claude token 用量小工具。資料來自 Mac 上 ~/.claude/token-usage/export_usage.py
 // 寫到 iCloud Drive 的 claude-usage.json（Mac 每 5 分鐘更新一次）。
-// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<頁名>」（趣味、更多、狀態、寵物、額度、日曆、洞察、速度、費用、背景、時間、流程、紀錄、來源、總覽、節省）。
+// 頁面：在「編輯小工具」的 Script 選「Claude Token 用量」或「Claude Token 用量・<頁名>」（趣味、更多、狀態、寵物、額度、日曆、洞察、速度、費用、背景、時間、流程、紀錄、來源、總覽、節省、分析）。
 
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "claude-usage.json");
@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.4";
+const VERSION = "2026.12.22.5";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2444,7 +2444,61 @@ function savingsPage(w, d, family) {
   label(w, "實測於 " + (rec.measured || "—") + "；其餘為近 " + s.days + " 天只算這台 Mac", 9, C.dim).lineLimit = 1;
 }
 
-const PAGES = [["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["來源", sourcesPage], ["節省", savingsPage], ["總覽", overviewPage]];
+// ---- 分析：錢花在哪（API 估價）：今天的拆分、子代理快取過期重寫、最近幾個每週額度週期 ----
+function analysisPage(w, d, family) {
+  const a = d.analysis;
+  if (!a) return oldData(w, "Claude 分析", d, "這次沒有分析資料（Mac 需要較新的匯出程式）");
+  const t = a.today, m = a.last30;
+  const share = (x, total) => total ? Math.round(x / total * 100) + "%" : "0%";
+  const rewrite = "快取過期重寫 " + usd(t.rewrite_usd) + "・" + t.rewrite_n + " 次";
+  if (family === "small") {
+    header(w, d, "分析");
+    w.addSpacer(gap(6));
+    label(w, "今天 API 估價", 10, C.actual, "bold");
+    label(w, usd(t.cost), 26, C.text, "round");
+    label(w, "子代理占 " + share(t.sub, t.cost), 9, C.dim);
+    w.addSpacer();
+    label(w, "快取過期重寫", 9, C.dim);
+    label(w, usd(t.rewrite_usd) + "・" + t.rewrite_n + " 次", 13, C.text, "bold");
+    return;
+  }
+  const cw = contentWidth();
+  header(w, d, "Claude 分析（API 估價）");
+  w.addSpacer(gap(family === "large" ? 10 : 6));
+  tiles(w, [
+    ["今天", usd(t.cost), "近 30 天 " + usd(m.cost), C.actual],
+    ["子代理", share(t.sub, t.cost), usd(t.sub), C.actual],
+    ["過期重寫", usd(t.rewrite_usd), t.rewrite_n + " 次", C.cache],
+  ], cw, 18);
+  const models = (a.models_today || []).map(([name, v]) => [modelName(name), v]);
+  if (family === "medium") {
+    w.addSpacer(gap(6));
+    const top = models.slice(0, 2);
+    if (top.length && !shortMedium()) addImg(w, rankBars(top, cw, 15, 96, usd, 11), cw, 15 * top.length);
+    else label(w, rewrite, 9, C.dim);
+    w.addSpacer();
+    return;
+  }
+  w.addSpacer(gap(8));
+  label(w, "今天各模型", 12, C.dim, "bold");
+  w.addSpacer(gap(4));
+  const ml = models.slice(0, shortLarge() ? 3 : 4);
+  if (ml.length) addImg(w, rankBars(ml, cw, 15, 96, usd, 11), cw, 15 * ml.length);
+  else label(w, "今天還沒有回覆", 11, C.dim);
+  w.addSpacer(gap(5));
+  label(w, "寫快取 " + usd(t.write) + "・讀快取 " + usd(t.read) + "・輸出 " + usd(t.output), 10, C.text);
+  label(w, "最大的一個 session " + share(a.top_session_usd, t.cost) + "・30 天重寫 " + usd(m.rewrite_usd), 10, C.text);
+  const cy = (a.cycles || []).slice(shortLarge() ? -2 : -4).reverse().map(([day, v, , current]) => [md(day) + (current ? " 起（本週）" : " 起"), v]);
+  if (cy.length) {
+    w.addSpacer(gap(8));
+    label(w, "每週額度週期", 12, C.dim, "bold");
+    w.addSpacer(gap(4));
+    addImg(w, rankBars(cy, cw, 15, 96, usd, 11), cw, 15 * cy.length);
+  }
+  w.addSpacer();
+}
+
+const PAGES = [["分析", analysisPage], ["用量", usagePage], ["趣味", funPage], ["更多", morePage], ["狀態", statusPage], ["寵物", petPage], ["額度", limitsPage], ["日曆", calendarPage], ["洞察", insightPage], ["速度", speedPage], ["費用", costPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["流程", workflowPage], ["紀錄", recordsPage], ["來源", sourcesPage], ["節省", savingsPage], ["總覽", overviewPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2455,6 +2509,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("分析") || p.includes("analy")) return analysisPage;
   if (p.includes("總覽") || p.includes("overview")) return overviewPage;
   if (p.includes("來源") || p.includes("source")) return sourcesPage;
   if (p.includes("節省") || p.includes("saving")) return savingsPage;

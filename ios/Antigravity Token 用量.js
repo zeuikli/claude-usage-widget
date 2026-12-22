@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.22.4";
+const VERSION = "2026.12.22.5";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -459,6 +459,42 @@ function insightsPage(w, data, family) {
   label(w, "僅統計數量與時間・不含對話內容", 8, C.dim);
 }
 
+// 分析：各模型的輸出占比與回合占比、快取讀取占比、最高的一天。沒有牌價資料，所以不估金額。
+function analysisPage(w, data, family) {
+  const ag = data.antigravity;
+  const models = (ag.models || []).slice().sort((a, b) => (b.output || 0) - (a.output || 0));
+  const pct = (x, t) => t ? Math.round(x / t * 100) : 0;
+  const cached = pct(ag.cache_read || 0, (ag.cache_read || 0) + (ag.input || 0));
+  const days = Object.keys(ag.days || {}).filter(k => ag.days[k].output > 0).sort();
+  const peak = days.reduce((a, k) => (!a || ag.days[k].output > ag.days[a].output ? k : a), "");
+  const day = k => k.slice(5).replace("-", "/");
+  header(w, data, family === "small" ? "分析" : "Antigravity 分析");
+  w.addSpacer(6);
+  if (family === "small") {
+    label(w, "快取讀取占比", 10, C.dim, "bold");
+    label(w, cached + "%", 26, C.text, "round");
+    label(w, "總輸出 " + fmt(ag.output || 0), 9, C.dim);
+    w.addSpacer();
+    if (models.length) {
+      label(w, shortModel(models[0].model), 10, C.text, "bold");
+      label(w, "輸出 " + pct(models[0].output, ag.output) + "%・回合 " + pct(models[0].turns, ag.turns) + "%", 9, C.dim);
+    }
+    return;
+  }
+  label(w, "輸出 " + fmt(ag.output || 0) + "・回合 " + (ag.turns || 0).toLocaleString("en-US") + "・快取讀取 " + cached + "%", 11, C.text, "bold");
+  w.addSpacer(6);
+  models.slice(0, family === "large" ? 6 : 3).forEach(m => {
+    label(w, shortModel(m.model) + "　輸出 " + pct(m.output, ag.output) + "%・回合 " + pct(m.turns, ag.turns) + "%", 11, C.text);
+    w.addSpacer(2);
+  });
+  if (family === "large") {
+    w.addSpacer(8);
+    label(w, "有用量 " + days.length + " 天" + (peak ? "・最高 " + day(peak) + " 輸出 " + fmt(ag.days[peak].output) : ""), 10, C.dim);
+    label(w, days.length ? "最後用量 " + day(days[days.length - 1]) : "沒有用量", 10, C.dim);
+  }
+  w.addSpacer();
+}
+
 // ---------- 鎖定畫面 ----------
 function lockPage(w, data, family) {
   const ag = data.antigravity;
@@ -515,6 +551,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("分析") || p.includes("analy")) return analysisPage;
   if (p.includes("速度") || p.includes("speed") || p.includes("tok")) return speedPage;
   if (p.includes("日曆") || p.includes("calendar") || p.includes("cal")) return calendarPage;
   if (p.includes("洞察") || p.includes("insight")) return insightsPage;
@@ -608,6 +645,7 @@ async function settingsPage(data) {
   function render() {
     t.removeAllRows();
     addHeader("預覽");
+    sizeRow("分析", analysisPage);
     sizeRow("總覽", overviewPage);
     sizeRow("速度", speedPage);
     sizeRow("日曆", calendarPage);

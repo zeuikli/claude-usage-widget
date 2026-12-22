@@ -8,6 +8,7 @@ are kept on Claude's servers and are not in these files.
 """
 import csv, datetime, glob, json, os, re, signal, sys, time
 from collections import defaultdict
+import usage_analysis
 
 DAYS = int(os.environ.get("USAGE_DAYS", "90"))
 root = os.path.expanduser("~/.claude/projects")
@@ -196,10 +197,17 @@ def add_speeds(reps, uuid_ts):
             s["tool"].append((r["out"] - r["think"]) / (r["tool_ms"] / 1000))
 
 
+# The 分析 page: today and 30-day splits of the same per-reply estimate, subagent cache rewrites, hourly totals.
+an = {k: defaultdict(float) for k in ("today", "last30")}
+an_models = defaultdict(lambda: [0.0, 0])
+an_sessions = defaultdict(float)
+an_hours = defaultdict(lambda: [0.0, 0])
+
 for path in glob.glob(root + "/**/*.jsonl", recursive=True):
     if os.path.getmtime(path) < since.timestamp():
         continue
     uuid_ts, reps = {}, {}
+    last_reply, idle = (None, None), {}  # (key, time) of the reply before; idle seconds before each reply
     with open(path, errors="ignore") as f:
         for line in f:
             if '"uuid":"' in line:  # cheap: every line's time, so a reply can find when its parent was written
@@ -241,6 +249,10 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
                 if d.get("thinkingDurationMs"):
                     think_ms.append(int(d["thinkingDurationMs"]))
             key = (m.get("id"), d.get("requestId"))
+            if key != last_reply[0]:  # before the dedup: one reply spans several lines
+                if last_reply[1]:
+                    idle.setdefault(key, (t - last_reply[1]).total_seconds())
+                last_reply = (key, t)
             if t >= start30:  # every line of the reply, before the dedup below
                 r_ = reps.setdefault(key, {"model": m["model"], "parent": d.get("parentUuid"), "ts": [], "out": 0,
                                           "think": 0, "think_ms": 0, "tool_ms": 0})
@@ -296,6 +308,24 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
                     w5m = max(0, v[2] - w1h)
                     c = (v[0] * pin + v[1] * pout + w5m * pw5 + w1h * pw1 + v[3] * phit) / 1e6
                     cost[0] += c
+                    side = bool(d.get("isSidechain"))
+                    write_usd = (w5m * pw5 + w1h * pw1) / 1e6
+                    rewrite = usage_analysis.is_rewrite(idle.get(key), v[2], side)
+                    for k in ("today", "last30") if t.date().isoformat() == today_iso else ("last30",):
+                        an[k]["cost"] += c
+                        an[k]["sub" if side else "main"] += c
+                        an[k]["write"] += write_usd
+                        an[k]["read"] += v[3] * phit / 1e6
+                        an[k]["output"] += v[1] * pout / 1e6
+                        an[k]["rewrite_n"] += rewrite
+                        an[k]["rewrite_usd"] += write_usd if rewrite else 0
+                    if t.date().isoformat() == today_iso:
+                        an_models[m["model"]][0] += c
+                        an_models[m["model"]][1] += 1
+                        an_sessions[d.get("sessionId") or path] += c
+                    h = an_hours[t.replace(minute=0, second=0, microsecond=0)]
+                    h[0] += c
+                    h[1] += v[0] + v[1]
                     cost_day[t.date().isoformat()] += c
                     cost_model[m["model"]] += c
                     cost[1] += ((v[0] + v[2] + v[3]) * pin + v[1] * pout) / 1e6
@@ -949,9 +979,9 @@ if os.path.isdir(widget_dir):
     # chooses the page instead of typing a Parameter. The copies follow the main script in iCloud (also after an
     # in-app update) and are rewritten only when their content differs. USAGE_WIDGET_PAGE_SCRIPTS=0 turns this off.
     here = os.path.dirname(os.path.abspath(__file__))
-    CLAUDE_PAGES = ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "來源", "總覽", "節省")
-    CODEX_PAGES = ("總覽", "額度", "速度", "費用", "日曆", "洞察", "紀錄")
-    ANTIGRAVITY_PAGES = ("總覽", "速度", "日曆", "洞察")
+    CLAUDE_PAGES = ("趣味", "更多", "狀態", "寵物", "額度", "日曆", "洞察", "速度", "費用", "背景", "時間", "流程", "紀錄", "來源", "總覽", "節省", "分析")
+    CODEX_PAGES = ("分析", "總覽", "額度", "速度", "費用", "日曆", "洞察", "紀錄")
+    ANTIGRAVITY_PAGES = ("分析", "總覽", "速度", "日曆", "洞察")
     for name, pages in (("Claude Token 用量", CLAUDE_PAGES), ("Codex Token 用量", CODEX_PAGES),
                         ("Antigravity Token 用量", ANTIGRAVITY_PAGES)):
         script_src = os.path.join(here, name + ".js")
@@ -1064,6 +1094,14 @@ if os.path.isdir(widget_dir):
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
         "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
         "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat(), "savings": read_savings()})
+    weekly = next((x for x in summary["limits"] or [] if x.get("label") == "每週"), {})
+    summary["analysis"] = {
+        **{k: {n: round(an[k][n], 2) for n in ("cost", "main", "sub", "write", "read", "output", "rewrite_n",
+                                              "rewrite_usd")} for k in an},
+        "models_today": sorted(([k, round(v[0], 2), v[1]] for k, v in an_models.items()), key=lambda x: -x[1]),
+        "top_session_usd": round(max(an_sessions.values(), default=0), 2),
+        "cycles": usage_analysis.weekly_cycles(an_hours, weekly.get("resets"), start30, now),
+    }
     with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     codex_with_text = os.path.exists(os.path.join(widget_dir, CODEX_TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     # Codex (OpenAI) usage from ~/.codex/sessions: counts only. A failure here must not stop the Claude export.

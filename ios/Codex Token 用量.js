@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.4";
+const VERSION = "2026.12.22.5";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");
@@ -863,6 +863,47 @@ function codexSpeedPage(w, d, family) {
   w.addSpacer();
   label(w, "統計條件：output ≥ 100 tok、1–600 s", 8, C.dim);
 }
+// 分析：哪個模型占回覆、哪個占費用；用量集中在哪天。
+function codexAnalysisPage(w, d, family) {
+  const c = d && d.codex;
+  if (!c || !c.tokens) return oldData(w, "Codex 分析", d, "暫時沒有 Codex 資料");
+  const models = c.models || [];
+  const replies = models.reduce((a, m) => a + (m.last30.responses || 0), 0);
+  const total = models.reduce((a, m) => a + ((m.cost && m.cost.last30) || 0), 0);
+  const pct = (x, t) => t ? Math.round(x / t * 100) : 0;
+  const rows = models.map(m => [m.model, pct((m.cost && m.cost.last30) || 0, total), pct(m.last30.responses || 0, replies), m.priced])
+    .sort((a, b) => b[1] - a[1]);
+  const line = r => r[0] + "　" + (r[3] ? "費用 " + r[1] + "%" : "未定價") + "・回覆 " + r[2] + "%";
+  const cached = pct(c.tokens.last30.cached || 0, c.tokens.last30.input || 0);
+  const days = (c.daily_cost || []).filter(x => x[1] > 0);
+  const peak = days.reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0]);
+  const lastDay = (c.daily_actual || []).filter(x => x[1] > 0).map(x => x[0]).pop();
+  const money = n => "$" + Math.round(n).toLocaleString("en-US");
+  header(w, d, family === "small" ? "分析" : "Codex 分析（近 30 天）");
+  w.addSpacer(gap(6));
+  if (family === "small") {
+    label(w, "API 估價", 10, C.actual, "bold");
+    label(w, money(total), 26, C.text, "round");
+    label(w, "快取輸入 " + cached + "%", 9, C.dim);
+    w.addSpacer();
+    if (rows.length) {
+      label(w, rows[0][0], 10, C.text, "bold");
+      label(w, "費用 " + rows[0][1] + "%・回覆 " + rows[0][2] + "%", 9, C.dim);
+    }
+    return;
+  }
+  label(w, "估價 " + money(total) + "・回覆 " + replies.toLocaleString("en-US") + "・快取輸入 " + cached + "%", 11, C.text, "bold");
+  w.addSpacer(gap(6));
+  rows.slice(0, family === "large" ? 6 : 3).forEach(r => { label(w, line(r), 11, C.text); w.addSpacer(2); });
+  if (family === "large") {
+    w.addSpacer(gap(8));
+    label(w, "有用量 " + days.length + " 天" + (peak[0] ? "・最高 " + md(peak[0]) + " " + money(peak[1]) : ""), 10, C.dim);
+    label(w, lastDay ? "最後用量 " + md(lastDay) : "近 30 天沒有用量", 10, C.dim);
+    label(w, "估價是 API 牌價換算，ChatGPT 方案不按 token 計費", 9, C.dim);
+  }
+  w.addSpacer();
+}
+
 function codexCostPage(w, d, family) {
   if (!hasCodex(d)) return oldData(w, "Codex 費用", d, "還沒有 Codex 資料");
   header(w, d, "Codex 費用");
@@ -1242,6 +1283,7 @@ async function settingsPage(data) {
 
 // ---------- 主程式 ----------
 const PAGES = [
+  ["分析", codexAnalysisPage],
   ["總覽", codexOverviewPage],
   ["額度", codexLimitsPage],
   ["速度", codexSpeedPage],
@@ -1258,6 +1300,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("分析") || p.includes("analy")) return codexAnalysisPage;
   if (p.includes("總覽") || p.includes("overview")) return codexOverviewPage;
   if (p.includes("額度") || p.includes("limit")) return codexLimitsPage;
   if (p.includes("速度") || p.includes("speed") || p.includes("tok")) return codexSpeedPage;
