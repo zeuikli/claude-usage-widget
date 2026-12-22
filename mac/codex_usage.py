@@ -379,7 +379,7 @@ def sessions(live, now, days=14, limit=20):
     out = []
     for path, e in live.items():
         m = SESSION_ID.search(os.path.basename(path))
-        if not m or not e["r"]:
+        if not m or not e["r"] or "archived_sessions" in path.split(os.sep):   # counted, but not listed or re-read
             continue
         last = max(r[0] for r in e["r"])
         if now.timestamp() - last > days * 86400:

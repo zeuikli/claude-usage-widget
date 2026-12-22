@@ -226,6 +226,11 @@ class T(unittest.TestCase):
                     f.write("\n".join(good_lines()) + "\n")
             out = cu.collect(NOW, root=live, cache_path=os.path.join(d, "c.json"), price_cache=os.path.join(d, "none.json"), fetch_prices=False, live_limits=False)
             self.assertEqual(out["tokens"]["last30"]["responses"], 8)      # a once, b once; the archived copy of a is skipped
+            with open(os.path.join(arch, "rollout-x-01a25119-a73c-7311-8fc5-17f6825cda8c.jsonl"), "w") as f:
+                f.write("\n".join(good_lines()) + "\n")
+            out = cu.collect(NOW, root=live, cache_path=os.path.join(d, "c.json"), price_cache=os.path.join(d, "none.json"), fetch_prices=False, live_limits=False)
+            self.assertEqual(out["tokens"]["last30"]["responses"], 12)     # counted
+            self.assertEqual(out["sessions"], [])                          # but an archived session is not listed
 
     def test_sessions_and_text(self):
         sid = "01a25119-a73c-7311-8fc5-17f6825cda8c"

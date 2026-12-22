@@ -1,6 +1,6 @@
 # Codex 小工具（獨立腳本，2026.12.19.1 起）
 
-Mac 端 `mac/codex_usage.py` 讀 `~/.codex/sessions/**/rollout-*.jsonl(.zst)`，只輸出計數（tokens、速度、估價、額度百分比、session id／大小／時間）。
+Mac 端 `mac/codex_usage.py` 讀 `~/.codex/sessions` 與 `~/.codex/archived_sessions` 的 `rollout-*.jsonl(.zst)`，只輸出計數（tokens、速度、估價、額度百分比、session id／大小／時間）。
 不輸出 cwd、專案名稱、session 標題、prompt。Codex 與 Claude 是兩個獨立的 Scriptable 腳本、兩份資料：「Claude Token 用量」讀 `claude-usage.json`（沒有任何 Codex 內容、程式碼也沒有），「Codex Token 用量」讀 `codex-usage.json`（只有 Codex）。沒有 Codex 資料時 `codex-usage.json` 不存在（舊檔會被刪），Claude 不受影響。
 測試：`/opt/homebrew/bin/python3 tools/test_codex_usage.py`（合成 .jsonl.zst、壞行、已知數字）。
 版面稽核：`cd tools/preview && python3 make_stress.py && python3 -m http.server 8765`，開 `http://127.0.0.1:8765/audit.html`，結束時分頁標題是 `audit-done FAIL=N`（N 必須是 0）。
