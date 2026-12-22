@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.1";
+const VERSION = "2026.12.22.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1499,15 +1499,15 @@ function costPage(w, d, family) {
   w.addSpacer(gap(8));
   label(w, "各模型（近 30 天）", 12, C.dim, "bold");
   w.addSpacer(gap(5));
-  const ml = (c.models || []).slice(0, 3).map(([m, v]) => [modelName(m), v]);
-  if (ml.length) addImg(w, rankBars(ml, cw, 17, 96, usd, 12), cw, 17 * ml.length);
+  const ml = (c.models || []).slice(0, shortLarge() ? 3 : 4).map(([m, v]) => [modelName(m), v]);
+  if (ml.length) addImg(w, rankBars(ml, cw, 15, 96, usd, 11), cw, 15 * ml.length);
   // A short large widget (iPad, Mac) has no room for the months as well.
   if (shortLarge()) { w.addSpacer(); return; }
   w.addSpacer(gap(8));
   label(w, "各月份（有紀錄的天數）", 12, C.dim, "bold");
   w.addSpacer(gap(5));
   const mo = (c.months || []).slice(-3).reverse().map(([k, v, days]) => [Number(k.slice(5)) + " 月・" + days + " 天", v]);
-  if (mo.length) addImg(w, rankBars(mo, cw, 17, 96, usd, 12), cw, 17 * mo.length);
+  if (mo.length) addImg(w, rankBars(mo, cw, 15, 96, usd, 11), cw, 15 * mo.length);
   w.addSpacer();
 }
 

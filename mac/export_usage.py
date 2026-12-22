@@ -24,6 +24,7 @@ home_prefix = os.path.expanduser("~").replace("/", "-")
 # claude-api skill (2026-11-03). Cache writes: 1.25x input for the 5-minute TTL, 2x for the 1-hour TTL.
 # The prices actually used come from Anthropic's pricing page (see load_prices below) when it can be read.
 PRICES = {"claude-fable-5-2": (8, 40, 0.025), "claude-mythos-5-2": (8, 40, 0.025), "claude-fable-5-1": (10, 50, 0.025), "claude-fable-5": (10, 50, 0.1),
+          "claude-mythos-5-1": (10, 50, 0.025), "claude-mythos-5": (10, 50, 0.1), "claude-opus-5-6": (4, 20, 0.05), "claude-sonnet-5-6": (2, 10, 0.05),
           "claude-opus-5-5": (4, 20, 0.05), "claude-opus-5": (5, 25, 0.1), "claude-opus-4-8": (5, 25, 0.1),
           "claude-opus-4-7": (5, 25, 0.1), "claude-opus-4-6": (5, 25, 0.1), "claude-sonnet-5-5": (2, 10, 0.05),
           "claude-sonnet-5": (2, 10, 0.1), "claude-sonnet-4-6": (3, 15, 0.1), "claude-haiku-5-5": (0.1, 0.5, 0.1),
@@ -1034,7 +1035,7 @@ if os.path.isdir(widget_dir):
             months[day[:7]][1].add(day)
     summary["costs"] = {
         "daily": [[x["date"], round(cost_day.get(x["date"], 0), 2)] for x in daily],
-        "models": [[k, round(v, 2)] for k, v in sorted(cost_model.items(), key=lambda kv: -kv[1])[:5]],
+        "models": [[k, round(v, 2)] for k, v in sorted(cost_model.items(), key=lambda kv: -kv[1])[:8]],
         "months": [[k, round(v[0], 2), len(v[1])] for k, v in sorted(months.items())[-6:]],
         "prices": PRICE_META,
     }
