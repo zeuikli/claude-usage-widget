@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.23.1";
+const VERSION = "2026.12.23.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2322,7 +2322,10 @@ function analysisPage(w, d, family) {
 }
 
 // ---- 方案建議：用每週額度的百分比換算成「Pro 的幾倍」，挑留有兩成餘裕的最便宜方案 ----
-// 倍率取自 claude.com/pricing（2026-12-23）：Max 是 Pro 的 5 倍，Ultra 每週 10 倍且已驗證帳號不設 5 小時上限。
+// 倍率取自 claude.com/pricing（2026-12-23）：Max 是 Pro 的 5 倍，Ultra 每週 10 倍。官方只寫「已驗證帳號」的 Ultra 不設 5 小時上限，
+// 所以帳號仍回報 5 小時額度時照樣顯示；Ultra 的 5 小時大小沒公布，不拿來換算。
+// 節慶加倍用量到 2027-01-03 16:00 PST：期間量到的百分比偏低，不能拿來建議降級。
+const PROMO_END = Date.parse("2027-01-04T00:00:00Z");
 const PLANS = [{ name: "Pro", usd: 20, mult: 1, fiveCap: true }, { name: "Max", usd: 100, mult: 5, fiveCap: true }, { name: "Ultra", usd: 200, mult: 10, fiveCap: false }];
 const WEEK_MS = 7 * 86400000, HEADROOM = 0.8;
 function planAdvice(d, now) {
@@ -2356,12 +2359,13 @@ function planAdvice(d, now) {
   const fits = p => need <= p.mult * 100 * HEADROOM && (!p.fiveCap || need5 <= p.mult * 100 * HEADROOM);
   let rec = PLANS.find(fits) || PLANS[PLANS.length - 1];
   // A guess from part of a week never argues for a cheaper plan.
-  const wait = !full.length && rec.usd < cur.usd;
+  const promo = now < PROMO_END + (full.length ? WEEK_MS : 0);
+  const wait = (!full.length || promo) && rec.usd < cur.usd;
   if (wait) rec = cur;
-  return { rec, cur, wait, weeks: full.length, basis, rows: PLANS.map(p => ({ plan: p, week: need / p.mult })) };
+  return { rec, cur, wait, promo, five: five ? Math.round(fivePct) : null, weeks: full.length, basis, rows: PLANS.map(p => ({ plan: p, week: need / p.mult })) };
 }
 function planVerdict(a) {
-  return a.wait ? "資料累積中，先不降級" : a.rec === a.cur ? "維持目前方案" : (a.rec.usd < a.cur.usd ? "可以降級，每月省 $" + (a.cur.usd - a.rec.usd) : "建議升級，每月加 $" + (a.rec.usd - a.cur.usd));
+  return a.wait ? (a.promo ? "加倍優惠期間，先不降級" : "資料累積中，先不降級") : a.rec === a.cur ? "維持目前方案" : (a.rec.usd < a.cur.usd ? "可以降級，每月省 $" + (a.cur.usd - a.rec.usd) : "建議升級，每月加 $" + (a.rec.usd - a.cur.usd));
 }
 function planPage(w, d, family) {
   const a = planAdvice(d), cw = widgetWidths()[1] - 28;
@@ -2390,6 +2394,8 @@ function planPage(w, d, family) {
   a.rows.forEach(r => label(w, r.plan.name + " $" + r.plan.usd + "：約 " + Math.round(r.week) + "%" + (r.week > 100 ? "（不夠用）" : r.week > HEADROOM * 100 ? "（偏緊）" : ""),
     11, r.week > 100 ? C.bad : r.week > HEADROOM * 100 ? C.warn : C.text));
   w.addSpacer(gap(8));
+  if (a.five !== null) label(w, "5 小時額度：目前 " + a.five + "%（此帳號仍有這個上限）", 11, limitColor(a.five));
+  if (a.promo) label(w, "加倍用量優惠中，百分比比平常低。", 9, C.warn);
   label(w, basis + "。留兩成餘裕；模型別的週上限未計。", 9, C.dim);
   w.addSpacer();
 }
