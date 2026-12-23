@@ -293,6 +293,22 @@ Mac 的 `claude /usage` 附的用量來源（近 24 小時與近 7 天，比例�
 
 API 牌價估算、各模型輸出占比、快取讀取占比、回合數與平均輸出；大尺寸有每日輸出與每日估價圖。
 
+#### Codex 方案
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/codex-plan-small.png" width="170" alt="Codex 方案・小"> | <img src="docs/images/widgets/codex-plan-medium.png" width="340" alt="Codex 方案・中"> | <img src="docs/images/widgets/codex-plan-large.png" width="340" alt="Codex 方案・大"> |
+
+腳本選「Codex Token 用量・04 方案」。OpenAI 沒公布各方案倍率，週高峰達 80% 或一週撞 3 次 5 小時上限才建議升到 Pro。
+
+#### Antigravity 方案
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/antigravity-plan-small.png" width="170" alt="Antigravity 方案・小"> | <img src="docs/images/widgets/antigravity-plan-medium.png" width="340" alt="Antigravity 方案・中"> | <img src="docs/images/widgets/antigravity-plan-large.png" width="340" alt="Antigravity 方案・大"> |
+
+腳本選「Antigravity Token 用量・02 方案」。本機沒有額度資料，只列方案價格與 30 天 API 估價。
+
 ### 鎖定畫面
 
 | 圓形 | 長方形 | 單行（時間上方） |

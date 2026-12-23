@@ -444,6 +444,7 @@ const PAGES = [
   ["額度", codexLimitsPage],
   ["紀錄", codexRecordsPage],
   ["費用", codexCostPage],
+  ["方案", codexPlanPage],
 ];
 // Page copies made by the Mac are named "Codex Token 用量・<頁名>", so they pick their page from their own name.
 function pageFromName() {
@@ -453,6 +454,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\\s+/g, "").toLowerCase();
+  if (p.includes("方案") || p.includes("plan")) return codexPlanPage;
   if (p.includes("額度") || p.includes("limit")) return codexLimitsPage;
   if (p.includes("費用") || p.includes("洞察") || p.includes("insight") || p.includes("分析") || p.includes("analy") || p.includes("cost") || p.includes("price")) return codexCostPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("session")) return codexRecordsPage;

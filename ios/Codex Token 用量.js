@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.23";
+const VERSION = "2026.12.23.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");
@@ -672,6 +672,45 @@ function codexRecordRow(w, x, width, big) {
   if (big) { r.addSpacer(gap(2)); label(r, shortTime(x.at) + "・" + fmt(x.actual) + " tokens・" + x.responses + " 次回應", 10, C.dim); }
 }
 
+// ---- 方案建議（Codex）：OpenAI 沒公布各方案的倍率，只看有沒有撞到上限 ----
+// 價格與限制取自 learn.chatgpt.com/docs/pricing、help.openai.com（2026-12-23）：Plus $20 有 5 小時與每週上限，Pro $100 起只有每週上限。
+function codexPlanAdvice(d) {
+  const week = codexLimit(d, "weekly"), five = codexLimit(d, "five_hour");
+  if (!week) return null;
+  const log = MEMO.codexPlan || (MEMO.codexPlan = { weeks: {}, hits: [] });
+  const weekPct = limitPct(week), key = String(week.resets).slice(0, 13);
+  log.weeks[key] = Math.max(log.weeks[key] || 0, weekPct);
+  Object.keys(log.weeks).sort().slice(0, -4).forEach(k => delete log.weeks[k]);
+  if (five && limitPct(five) >= 100 && !log.hits.includes(String(five.resets).slice(0, 13))) log.hits.push(String(five.resets).slice(0, 13));
+  log.hits = log.hits.filter(h => new Date(h + ":00:00Z").getTime() > Date.now() - 7 * 86400000);
+  writeJSON(STATE_PATH, MEMO);
+  const peak = Math.max(...Object.values(log.weeks)), hits = log.hits.length, plus = !!five;
+  const up = plus && (peak >= 80 || hits >= 3);
+  return { plus, peak, hits, up, name: up || !plus ? "Pro" : "Plus", price: up ? "$100 起／月" : plus ? "$20／月" : "$100 起／月",
+    verdict: up ? "建議升級" : "維持目前方案" };
+}
+function codexPlanPage(w, d, family) {
+  const a = hasCodex(d) && codexPlanAdvice(d);
+  if (!a) return oldData(w, "Codex", d, "還沒有 Codex 額度資料");
+  header(w, d, family === "small" ? "方案" : "Codex 方案建議");
+  w.addSpacer(gap(6));
+  const why = "每週高峰 " + Math.round(a.peak) + "%" + (a.plus ? "・近 7 天撞 5 小時上限 " + a.hits + " 次" : "");
+  label(w, a.verdict, 11, a.up ? C.warn : C.good, "bold");
+  label(w, a.name, 28, C.text, "round");
+  label(w, a.price, 11, C.dim);
+  if (family !== "small") {
+    w.addSpacer(gap(6));
+    label(w, why, 11, C.text);
+    label(w, "官方未公布各方案倍率，只依撞上限判斷：週高峰達 80% 或一週撞 3 次 5 小時上限才建議升級。", 9, C.dim);
+  }
+  if (family === "large") {
+    w.addSpacer(gap(8));
+    ["Plus $20：5 小時＋每週上限", "Pro $100／$200／$500：只有每週上限"].forEach(t => label(w, t, 11, C.text));
+  }
+  w.addSpacer();
+  if (family === "small") label(w, why, 9, C.dim);
+}
+
 function handoffTail(L, h) {
   if (h && h.you && h.you.length) {
     L.push("", "我最後的指示（小工具 " + shortTime(h.you[h.you.length - 1].at + "Z") + " 的備份）：");
@@ -1066,6 +1105,7 @@ const PAGES = [
   ["額度", codexLimitsPage],
   ["紀錄", codexRecordsPage],
   ["費用", codexCostPage],
+  ["方案", codexPlanPage],
 ];
 // Page copies made by the Mac are named "Codex Token 用量・<頁名>", so they pick their page from their own name.
 function pageFromName() {
@@ -1075,6 +1115,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("方案") || p.includes("plan")) return codexPlanPage;
   if (p.includes("額度") || p.includes("limit")) return codexLimitsPage;
   if (p.includes("費用") || p.includes("洞察") || p.includes("insight") || p.includes("分析") || p.includes("analy") || p.includes("cost") || p.includes("price")) return codexCostPage;
   if (p.includes("紀錄") || p.includes("record") || p.includes("session")) return codexRecordsPage;

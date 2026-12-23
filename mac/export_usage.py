@@ -983,8 +983,8 @@ if os.path.isdir(widget_dir):
     CLAUDE_PAGES = ("01 總覽", "02 額度", "03 小克", "04 背景", "05 時間", "06 紀錄", "07 費用", "08 分析", "09 來源",
                     "10 方案",
                     "11 日曆", "12 速度", "13 洞察", "14 趣味")
-    CODEX_PAGES = ("01 額度", "02 紀錄", "03 費用")
-    ANTIGRAVITY_PAGES = ("01 分析",)
+    CODEX_PAGES = ("01 額度", "02 紀錄", "03 費用", "04 方案")
+    ANTIGRAVITY_PAGES = ("01 分析", "02 方案")
     # Page copies of earlier versions, removed once; only files that are our own script (they hold pageFromName).
     OLD_PAGES = {"Claude Token 用量": "趣味 更多 狀態 寵物 額度 日曆 洞察 速度 費用 背景 時間 流程 紀錄 來源 總覽 節省 分析 Codex".split()
                  + ["10 節省", "15 花絮"],
