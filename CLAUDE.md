@@ -60,7 +60,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 1. iPhone 從 App Store 安裝 **Scriptable**（免費），打開一次；設定 → Apple 帳號 → iCloud → iCloud 雲碟要開著。
 2. 在 Scriptable 腳本清單等「**Claude Token 用量**」出現（iCloud 同步可能 1–5 分鐘），點一下執行，選一頁預覽。
 3. 長按主畫面空白處 → 左上「＋」→ 搜尋 **Scriptable** → 選尺寸（建議「大」）→ 加入小工具。
-4. 長按新的小工具 →「編輯小工具」→ Script 從清單選頁面：「Claude Token 用量」＝用量頁，「Claude Token 用量・<編號> <頁名>」＝其他頁（01 總覽、02 額度、03 小克、04 背景、05 時間、06 紀錄、07 費用、08 分析、09 來源、11 日曆、12 速度、13 洞察、14 趣味）
+4. 長按新的小工具 →「編輯小工具」→ Script 從清單選頁面：「Claude Token 用量」＝用量頁，「Claude Token 用量・<編號> <頁名>」＝其他頁（01 總覽、02 額度、03 小克、04 背景、05 時間、06 紀錄、07 費用、08 分析、09 來源、10 方案、11 日曆、12 速度、13 洞察、14 趣味）
    （Mac 的背景匯出自動放好這些頁面腳本）。不需要填 Parameter。
 5. 想看多頁：加多個小工具疊成「智慧型堆疊」，上下滑切換。
 6. 選用：鎖定畫面小工具（長按鎖定畫面 → 自訂 → 加 Scriptable 小工具）、Siri 語音摘要（見 README「Siri 語音摘要」）。

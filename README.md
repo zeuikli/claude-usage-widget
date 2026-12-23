@@ -46,6 +46,7 @@ Claude 小工具有十四頁（Codex 與 Antigravity 另外是各自獨立的腳
 | Claude Token 用量・07 費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
 | Claude Token 用量・08 分析 | Claude 分析 | 今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。 |
 | Claude Token 用量・09 來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac；大尺寸附節省數字（起始 context、200k 以上請求、清除提醒） |
+| Claude Token 用量・10 方案 | 方案建議 | 依每週額度用量建議訂閱 Pro／Max／Ultra，列出各方案會用到幾成 |
 | Claude Token 用量・11 日曆 | 使用日曆 | 半年熱力圖（像 GitHub 的貢獻圖）、目前與最長連續天數、最忙的一週 |
 | Claude Token 用量・12 速度 | 各模型 tok/s | 生成速度、等第一個字的時間、思考與工具輸入速度（近 30 天中位數） |
 | Claude Token 用量・13 洞察 | 背後的數據 | 你說一句 Claude 回幾次、思考占輸出多少、工具成功率、子代理用的模型、自動核准與壓縮次數、Claude Code 版本 |
@@ -168,6 +169,14 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 | <img src="docs/images/widgets/20-analysis-small.png" width="170" alt="分析・小"> | <img src="docs/images/widgets/20-analysis-medium.png" width="340" alt="分析・中"> | <img src="docs/images/widgets/20-analysis-large.png" width="340" alt="分析・大"> |
 
 今天估價、子代理占比、子代理快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。
+
+### 方案
+
+| 小 | 中 | 大 |
+| :-: | :-: | :-: |
+| <img src="docs/images/widgets/23-plan-small.png" width="170" alt="方案・小"> | <img src="docs/images/widgets/23-plan-medium.png" width="340" alt="方案・中"> | <img src="docs/images/widgets/23-plan-large.png" width="340" alt="方案・大"> |
+
+把每週額度的百分比換算成各方案會用到幾成，建議留有兩成餘裕的最便宜方案。目前方案取設定頁的月費；換方案後要滿一個完整週期才不再標「暫估」。倍率依 2026-12-23 的官方定價頁，模型別週上限未計。
 
 ### 來源
 

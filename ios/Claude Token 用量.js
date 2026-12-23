@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.22.10";
+const VERSION = "2026.12.23";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1623,7 +1623,7 @@ async function settingsPage(data) {
     toggle("refreshButton", "點標題列重新整理 ↻", "點小工具最上面那一列就地重畫，不必打開 Scriptable（iOS 17 以上）");
     action("主題：" + ({ default: "預設", warm: "暖橘漸層", night: "夜空" }[SETTINGS.theme] || "預設") + "（點一下切換）", null, () => {
       const order = ["default", "warm", "night"]; SETTINGS.theme = order[(order.indexOf(SETTINGS.theme) + 1) % order.length]; save(); });
-    action("費用頁比較的方案：$" + SETTINGS.planUSD + "／月（點一下切換 20／100／200）", "Pro $20、Max $100、Max $200", () => {
+    action("費用頁比較的方案：$" + SETTINGS.planUSD + "／月（點一下切換 20／100／200）", "Pro $20、Max $100、Ultra $200", () => {
       const order = [20, 100, 200]; SETTINGS.planUSD = order[(order.indexOf(SETTINGS.planUSD) + 1) % order.length]; save(); });
     header("提醒事項與行事曆");
     toggle("weeklyReminder", "每週額度用到 " + SETTINGS.highAt + "% 時建提醒事項", "第一次會詢問提醒事項權限");
@@ -2321,7 +2321,80 @@ function analysisPage(w, d, family) {
   w.addSpacer();
 }
 
-const PAGES = [["用量", usagePage], ["總覽", overviewPage], ["額度", limitsPage], ["小克", petPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["紀錄", recordsPage], ["費用", costPage], ["分析", analysisPage], ["來源", sourcesPage], ["日曆", calendarPage], ["速度", speedPage], ["洞察", insightPage], ["趣味", funPage]];
+// ---- 方案建議：用每週額度的百分比換算成「Pro 的幾倍」，挑留有兩成餘裕的最便宜方案 ----
+// 倍率取自 claude.com/pricing（2026-12-23）：Max 是 Pro 的 5 倍，Ultra 每週 10 倍且已驗證帳號不設 5 小時上限。
+const PLANS = [{ name: "Pro", usd: 20, mult: 1, fiveCap: true }, { name: "Max", usd: 100, mult: 5, fiveCap: true }, { name: "Ultra", usd: 200, mult: 10, fiveCap: false }];
+const WEEK_MS = 7 * 86400000, HEADROOM = 0.8;
+function planAdvice(d, now) {
+  now = now || Date.now();
+  const cur = PLANS.find(p => p.usd === SETTINGS.planUSD) || PLANS[1];
+  const limit = name => (d.limits || []).find(x => x.label === name);
+  const week = limit("每週"), five = limit("5 小時");
+  const end = week && week.resets ? new Date(week.resets).getTime() : 0;
+  if (!end) return null;
+  const log = MEMO.planLog || (MEMO.planLog = { usd: 0, since: 0, weeks: {} });
+  if (log.usd !== cur.usd) { log.usd = cur.usd; log.since = now; }
+  const live = end > now, pct = live ? week.percent : 0, fivePct = five && limitPct(five) || 0;
+  if (live) {
+    const e = log.weeks[week.resets] || { pct: 0, five: 0 };
+    // A plan change inside a week restarts that week's record: the old percentages were of another size.
+    log.weeks[week.resets] = e.usd && e.usd !== cur.usd ? { usd: cur.usd, pct: pct, five: fivePct, seen: now }
+      : { usd: cur.usd, pct: Math.max(e.pct, pct), five: Math.max(e.five, fivePct), seen: now };
+  }
+  Object.keys(log.weeks).sort().slice(0, -8).forEach(k => delete log.weeks[k]);
+  writeJSON(STATE_PATH, MEMO);
+  // A whole week counts when the plan was already set at its start and it was still being read on its last day.
+  const full = Object.entries(log.weeks).filter(([k, v]) => { const t = new Date(k).getTime();
+    return t <= now && v.usd === cur.usd && log.since <= t - WEEK_MS && v.seen >= t - 86400000; }).slice(-4).map(x => x[1]);
+  const done = Math.min(1, Math.max(0, 1 - (end - now) / WEEK_MS));
+  const basis = full.length ? Math.max(...full.map(x => x.pct)) : (done >= 0.25 ? pct / done : pct);
+  const fiveBasis = Math.max(fivePct, ...full.map(x => x.five));
+  if (!full.length && !live) return null;
+  // At 100% the real demand is unknown and larger, so the current plan cannot be enough.
+  const need = basis >= 100 ? Math.max(basis * cur.mult, cur.mult * 100) : basis * cur.mult;
+  const need5 = cur.fiveCap ? fiveBasis * cur.mult : 0;   // Ultra publishes no 5-hour size to convert from
+  const fits = p => need <= p.mult * 100 * HEADROOM && (!p.fiveCap || need5 <= p.mult * 100 * HEADROOM);
+  let rec = PLANS.find(fits) || PLANS[PLANS.length - 1];
+  // A guess from part of a week never argues for a cheaper plan.
+  const wait = !full.length && rec.usd < cur.usd;
+  if (wait) rec = cur;
+  return { rec, cur, wait, weeks: full.length, basis, rows: PLANS.map(p => ({ plan: p, week: need / p.mult })) };
+}
+function planVerdict(a) {
+  return a.wait ? "資料累積中，先不降級" : a.rec === a.cur ? "維持目前方案" : (a.rec.usd < a.cur.usd ? "可以降級，每月省 $" + (a.cur.usd - a.rec.usd) : "建議升級，每月加 $" + (a.rec.usd - a.cur.usd));
+}
+function planPage(w, d, family) {
+  const a = planAdvice(d), cw = widgetWidths()[1] - 28;
+  header(w, d, family === "small" ? "方案" : "Claude 方案建議");
+  w.addSpacer(gap(6));
+  if (!a) { label(w, "需要每週額度資料（Mac 端的 claude /usage）", 11, C.dim); w.addSpacer(); return; }
+  const basis = a.weeks ? "依最近 " + a.weeks + " 個完整週期的最高值" : "暫估：依本週推算，滿一個完整週期後較準";
+  const tone = a.rec.usd > a.cur.usd ? C.warn : C.good;
+  if (family === "small") {
+    label(w, planVerdict(a), 10, tone, "bold");
+    label(w, a.rec.name, 28, C.text, "round");
+    label(w, "$" + a.rec.usd + "／月", 11, C.dim);
+    w.addSpacer();
+    label(w, (a.weeks ? "" : "暫估・") + "目前 " + a.cur.name + " 每週約 " + Math.round(a.basis) + "%", 9, C.dim);
+    return;
+  }
+  tiles(w, [["建議方案", a.rec.name, "$" + a.rec.usd + "／月", tone],
+            ["目前方案", a.cur.name, "每週約 " + Math.round(a.basis) + "%", C.actual],
+            ["近 30 天", usd(d.cost_usd || 0), "API 估價", C.cache]], cw, 17);
+  w.addSpacer(gap(6));
+  label(w, planVerdict(a), 11, tone, "bold");
+  if (family === "medium") { label(w, basis, 9, C.dim); w.addSpacer(); return; }
+  w.addSpacer(gap(8));
+  label(w, "同樣的用量，各方案每週用到", 12, C.dim, "bold");
+  w.addSpacer(gap(3));
+  a.rows.forEach(r => label(w, r.plan.name + " $" + r.plan.usd + "：約 " + Math.round(r.week) + "%" + (r.week > 100 ? "（不夠用）" : r.week > HEADROOM * 100 ? "（偏緊）" : ""),
+    11, r.week > 100 ? C.bad : r.week > HEADROOM * 100 ? C.warn : C.text));
+  w.addSpacer(gap(8));
+  label(w, basis + "。留兩成餘裕；模型別的週上限未計。", 9, C.dim);
+  w.addSpacer();
+}
+
+const PAGES = [["用量", usagePage], ["總覽", overviewPage], ["額度", limitsPage], ["小克", petPage], ["背景", backgroundPage], ["時間", sessionTimePage], ["紀錄", recordsPage], ["費用", costPage], ["分析", analysisPage], ["方案", planPage], ["來源", sourcesPage], ["日曆", calendarPage], ["速度", speedPage], ["洞察", insightPage], ["趣味", funPage]];
 // Page copies made by the Mac are named "Claude Token 用量・<頁名>", so they pick their page from their own name
 // and the Parameter field can stay empty. A typed Parameter still wins.
 const MAIN_SCRIPT = "Claude Token 用量";
@@ -2332,6 +2405,7 @@ function pageFromName() {
 }
 function pickPage(param) {
   const p = String(param || "").replace(/\s+/g, "").toLowerCase();
+  if (p.includes("方案") || p.includes("plan")) return planPage;
   if (p.includes("分析") || p.includes("analy")) return analysisPage;
   if (p.includes("總覽") || p.includes("overview")) return overviewPage;
   if (p.includes("來源") || p.includes("source") || p.includes("節省") || p.includes("saving")) return sourcesPage;

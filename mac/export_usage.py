@@ -981,6 +981,7 @@ if os.path.isdir(widget_dir):
     here = os.path.dirname(os.path.abspath(__file__))
     # Numbered so the Script picker lists them in this order.
     CLAUDE_PAGES = ("01 總覽", "02 額度", "03 小克", "04 背景", "05 時間", "06 紀錄", "07 費用", "08 分析", "09 來源",
+                    "10 方案",
                     "11 日曆", "12 速度", "13 洞察", "14 趣味")
     CODEX_PAGES = ("01 額度", "02 紀錄", "03 費用")
     ANTIGRAVITY_PAGES = ("01 分析",)
