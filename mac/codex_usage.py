@@ -150,23 +150,31 @@ def official_limits(timeout=20, codex=None):
         env["PATH"] = os.pathsep.join([os.path.dirname(codex), "/opt/homebrew/bin", "/usr/local/bin",
                                        os.path.expanduser("~/.local/bin"), env.get("PATH") or "/usr/bin:/bin"])
         p = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, text=True, env=env)
+                             stderr=subprocess.DEVNULL, env=env)
     except OSError:
         return None, None
     end = time.time() + timeout
+    buf = b""  # read from the pipe but not used yet
     try:
         def send(o):
-            p.stdin.write(json.dumps(o) + "\n")
+            p.stdin.write((json.dumps(o) + "\n").encode())
             p.stdin.flush()
 
         def recv(want):
+            # The pipe is read directly: select() cannot see lines a buffered reader has already taken from it, so
+            # with readline() an answer that arrived together with the line before it was waited for until the timeout.
+            nonlocal buf
             while time.time() < end:
-                r, _, _ = select.select([p.stdout], [], [], max(0.05, min(1, end - time.time())))
-                if not r:
+                if b"\n" not in buf:
+                    r, _, _ = select.select([p.stdout], [], [], max(0.05, min(1, end - time.time())))
+                    if not r:
+                        continue
+                    chunk = os.read(p.stdout.fileno(), 65536)
+                    if not chunk:
+                        return None
+                    buf += chunk
                     continue
-                line = p.stdout.readline()
-                if not line:
-                    return None
+                line, buf = buf.split(b"\n", 1)
                 try:
                     o = json.loads(line)
                 except ValueError:

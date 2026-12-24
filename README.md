@@ -44,7 +44,7 @@ Claude 小工具有十四頁（Codex 與 Antigravity 另外是各自獨立的腳
 | Claude Token 用量・05 時間 | Session 時間 | 現在跑最久的 session 這一回合跑了多久、30 天最長的一回合、今天工作多久與幾回合；一回合的中位數與最慢的 10%、最長連續工作、一般 session；跑最久的 session（工作時間、從開始到最後、最長連續、回覆數），還在跑的標 ⚡ |
 | Claude Token 用量・06 紀錄 | Session 紀錄 | 各 session 的紀錄大小與 200 MB 匯出上限：150 MB 變橘、200 MB 變紅並提醒開新 session；點一列取回那個 session 的紀錄（複製接手提示，可選讀最後幾則對話） |
 | Claude Token 用量・07 費用 | API 估價 | 照 API 牌價換算近 30 天值多少錢、是訂閱月費的幾倍、今天與本月、快取省下多少、各模型與各月份 |
-| Claude Token 用量・08 分析 | Claude 分析 | 今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。 |
+| Claude Token 用量・08 分析 | Claude 分析 | 今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成；大型版加近 7 天快取健康與最近兩個每週額度週期。 |
 | Claude Token 用量・09 來源 | 用量來源 | Mac 的 `claude /usage` 附的「What's contributing to your usage?」：近 24 小時與近 7 天各項來源佔用量的比例（長時間 session、換任務沒清空、子代理、過大的指示檔⋯，比例互相重疊）和對應的建議，另列子代理與 MCP 排行；只算這台 Mac；大尺寸附節省數字（起始 context、200k 以上請求、清除提醒） |
 | Claude Token 用量・10 方案 | 方案建議 | 依每週額度用量建議訂閱 Pro／Max／Ultra，列出各方案會用到幾成 |
 | Claude Token 用量・11 日曆 | 使用日曆 | 半年熱力圖（像 GitHub 的貢獻圖）、目前與最長連續天數、最忙的一週 |
@@ -168,7 +168,7 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 | :-: | :-: | :-: |
 | <img src="docs/images/widgets/20-analysis-small.png" width="170" alt="分析・小"> | <img src="docs/images/widgets/20-analysis-medium.png" width="340" alt="分析・中"> | <img src="docs/images/widgets/20-analysis-large.png" width="340" alt="分析・大"> |
 
-今天估價、子代理占比、子代理快取過期重寫次數與金額、今天各模型、成本組成、最近四個每週額度週期。
+今天估價、子代理占比、快取過期重寫次數與金額、今天各模型、成本組成；大型版加近 7 天快取健康（命中率、每 $100 花費中的過期重寫費、代理類型比較、每日趨勢）與最近兩個每週額度週期（窄螢幕的大型版不顯示週期與寫讀輸出那行）。進行中 session 情境超過 20 萬時，「小克」「總覽」大型版會標出。
 
 ### 方案
 
@@ -437,7 +437,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 
 - 只讀本機檔案：`~/.claude/projects/**/*.jsonl`（token 數、時間、工具名稱、專案資料夾名稱，以及停止原因、思考時間、工具是否出錯、權限決定等統計欄位）、
   Claude Desktop 的 session 紀錄（標題、狀態）與 `remote-control-state.json`。**預設不讀對話內容**；只有在打開「同步對話文字」時（手機設定頁，或 Mac 上有 `~/.claude/token-usage/sync-text.on`），才讀各 session 紀錄最後 1.5 MB，把你和 Claude 最後 12 則文字、你最後 3 則指示與 Claude 最後一則長回覆（不含工具輸出），連同工作目錄與紀錄路徑寫進 iCloud 的 `claude-transcripts.json`；兩個開關都關掉後 Mac 會刪除。
-- 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結。
+- 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結、子代理類型名稱（自訂代理的名稱，顯示在「分析」頁）。
   若標題或專案名稱敏感，分享截圖前請留意。
 - Codex：另讀 `~/.codex/sessions` 與 `~/.codex/archived_sessions` 的 `rollout-*.jsonl(.zst)`，只取 token 計數、時間、模型名稱與額度百分比；不輸出 cwd、專案名稱、session 標題或 prompt。每天向 `developers.openai.com` 讀一次公開牌價頁。「同步對話文字」開啟時才讀最新 8 個 Codex session 的訊息文字（不含工具輸出與系統文字），寫進獨立的 `codex-transcripts.json`（Claude 的對話文字在 `claude-transcripts.json`）；預設關閉。
 - Antigravity：另讀 `~/.gemini/antigravity/brain` 與 `~/.gemini/antigravity-cli/brain` 的 `transcript.jsonl`，只取模型名稱、token 數、回合數與時間戳；不輸出 prompt、思考文字、工具輸出或任何憑證，寫進獨立的 `antigravity-usage.json`。

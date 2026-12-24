@@ -35,6 +35,12 @@ d["cost_usd"], d["cost_nocache_usd"] = 99999.99, 999999.99
 for i, x in enumerate(d["live"]):
     x["title"] = LONG % i
     x["ask"] = "這是一個很長的提問內容用來測試等待回應的顯示是否會被截斷或超出小工具邊界 " * 2
+    x["context"] = 1000000
+for k in ("today", "last30"):
+    d["analysis"][k].update(cost=99999.99, sub=99999.99, write=99999.99, read=99999.99, output=99999.99, rewrite_n=9999, rewrite_usd=99999.99)
+d["analysis"]["health"].update(hit=99.9, per100=100.0, main=["主對話", 100.0, 99999.99],
+                               types=[["very-long-subagent-name-for-testing", 100.0, 99999.99]] * 3 + [["another-long-subagent-name", None, 4.99]],
+                               daily=[[x[0], 99.9, 100.0] for x in d["analysis"]["health"]["daily"]])
 for i, x in enumerate(d.get("transcripts", [])):
     x["title"] = LONG % i
     x["mb"] = [199.9, 150.3, 12.4, 8.0, 1.0][i % 5]

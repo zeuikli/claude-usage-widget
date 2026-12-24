@@ -1,7 +1,9 @@
-"""Numbers for the 分析 page. Pure functions: counts and dollar estimates only, no names."""
+"""Numbers for the 分析 page. Pure functions: counts and dollar estimates, plus agent type names (e.g. a custom subagent's name); no project or session names."""
 import datetime
 
-IDLE_S, BIG_WRITE = 300, 100_000  # a subagent's prompt cache lives 5 minutes
+TTL_5M, TTL_1H = 300, 3600  # how long a prompt cache lives without being read, by the kind it was written as
+MIN_SAMPLE_USD = 5  # an agent type that cost less says nothing about its rate
+MAIN = "主對話"
 
 
 def listed(items: list, archived: set, session_of, n: int) -> list:
@@ -9,9 +11,39 @@ def listed(items: list, archived: set, session_of, n: int) -> list:
     return [x for x in items if session_of(x) not in archived][:n]
 
 
-def is_rewrite(gap_s, cache_write, subagent):
-    """A subagent that waited past its cache lifetime and then wrote its whole context again."""
-    return bool(subagent and gap_s is not None and gap_s > IDLE_S and cache_write >= BIG_WRITE)
+def context_tokens(usage):
+    """Everything one request sent: input + cache write + cache read."""
+    return sum(int((usage or {}).get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+
+
+def cache_ttl(write_5m, write_1h):
+    """Seconds the cache written by one request lives: one hour when most of it went to the 1-hour cache."""
+    return TTL_1H if write_1h > write_5m else TTL_5M
+
+
+def is_rewrite(gap_s, ttl_s, cache_read, context):
+    """過期重寫: a request that came after the cache of the request before it (same transcript) had expired, and read
+    less than half of its context (input + cache write + cache read) from the cache."""
+    return bool(gap_s is not None and gap_s > ttl_s and cache_read < context * 0.5)
+
+
+def cache_health(rows, days, top=4):
+    """The 快取健康 block. rows: {(local date, agent type or MAIN): [$, rewrite $, rewrites, cache read, context]};
+    days: the dates to cover, oldest first. Types below MIN_SAMPLE_USD have a None rate and come after the rated ones."""
+    def total(keep):
+        v = [sum(x) for x in zip(*(r for k, r in rows.items() if k[0] in days and keep(k)))] or [0, 0, 0, 0, 0]
+        return {"cost": round(v[0], 2), "rewrite_usd": round(v[1], 2), "rewrite_n": v[2],
+                "hit": round(v[3] / v[4] * 100, 1) if v[4] else None,
+                "per100": round(v[1] / v[0] * 100, 2) if v[0] else None}
+
+    def by_type(name):
+        t = total(lambda k: k[1] == name)
+        return [name, t["per100"] if t["cost"] >= MIN_SAMPLE_USD else None, t["cost"]]
+    names = {k[1] for k in rows if k[0] in days}
+    types = sorted((by_type(n) for n in names - {MAIN}), key=lambda x: (x[1] is None, -(x[1] or 0), -x[2]))
+    daily = [(day, total(lambda k: k[0] == day)) for day in days]
+    return dict(total(lambda k: True), main=by_type(MAIN) if MAIN in names else None, types=types[:top],
+                daily=[[day, t["hit"], t["per100"]] for day, t in daily])
 
 
 def weekly_cycles(hourly, resets_iso, since, now, keep=4):

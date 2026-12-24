@@ -197,17 +197,30 @@ def add_speeds(reps, uuid_ts):
             s["tool"].append((r["out"] - r["think"]) / (r["tool_ms"] / 1000))
 
 
-# The 分析 page: today and 30-day splits of the same per-reply estimate, subagent cache rewrites, hourly totals.
+# The 分析 page: today and 30-day splits of the same per-reply estimate, expired-cache rewrites, hourly totals.
 an = {k: defaultdict(float) for k in ("today", "last30")}
 an_models = defaultdict(lambda: [0.0, 0])
 an_sessions = defaultdict(float)
 an_hours = defaultdict(lambda: [0.0, 0])
+an_health = defaultdict(lambda: [0.0, 0.0, 0, 0, 0])  # (day, agent type): $, rewrite $, rewrites, cache read, context
+week_days = [(now.date() - datetime.timedelta(days=i)).isoformat() for i in range(6, -1, -1)]
+
+
+def agent_type(path):
+    """Which kind of agent a transcript belongs to, from the agent-*.meta.json next to it."""
+    try:
+        with open(path[:-len(".jsonl")] + ".meta.json") as f:
+            return str(json.load(f).get("agentType") or "其他代理")
+    except (OSError, ValueError, AttributeError):
+        return "其他代理"
+
 
 for path in glob.glob(root + "/**/*.jsonl", recursive=True):
     if os.path.getmtime(path) < since.timestamp():
         continue
     uuid_ts, reps = {}, {}
-    last_reply, idle = (None, None), {}  # (key, time) of the reply before; idle seconds before each reply
+    last_reply, idle = (None, None), {}  # (key, time) of the reply before; (idle seconds, cache lifetime) before each reply
+    ttl, kind = usage_analysis.TTL_5M, None  # lifetime of the last cache write so far; agent type, read when first needed
     with open(path, errors="ignore") as f:
         for line in f:
             if '"uuid":"' in line:  # cheap: every line's time, so a reply can find when its parent was written
@@ -251,8 +264,12 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
             key = (m.get("id"), d.get("requestId"))
             if key != last_reply[0]:  # before the dedup: one reply spans several lines
                 if last_reply[1]:
-                    idle.setdefault(key, (t - last_reply[1]).total_seconds())
+                    idle.setdefault(key, ((t - last_reply[1]).total_seconds(), ttl))
                 last_reply = (key, t)
+                w_all = int(u.get("cache_creation_input_tokens") or 0)
+                if w_all:  # a request that only read keeps the cache it read alive, with that cache's lifetime
+                    w_1h = int((u.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0)
+                    ttl = usage_analysis.cache_ttl(w_all - w_1h, w_1h)
             if t >= start30:  # every line of the reply, before the dedup below
                 r_ = reps.setdefault(key, {"model": m["model"], "parent": d.get("parentUuid"), "ts": [], "out": 0,
                                           "think": 0, "think_ms": 0, "tool_ms": 0})
@@ -286,6 +303,15 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
                     sess[0] += 1
                     sess_times[d.get("sessionId") or path].append(t.timestamp())
                     sess[1], sess[2] = proj or "~", t.date().isoformat()
+                day, context = t.date().isoformat(), v[0] + v[2] + v[3]
+                rewrite = usage_analysis.is_rewrite(*idle.get(key, (None, ttl)), v[3], context)
+                health = None
+                if day in week_days:
+                    if d.get("isSidechain"):
+                        kind = kind or agent_type(path)
+                    health = an_health[(day, kind if d.get("isSidechain") else usage_analysis.MAIN)]
+                    health[3] += v[3]
+                    health[4] += context
                 ins["stop_" + str(m.get("stop_reason"))] += 1
                 ins["thinking_tokens"] += int((u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
                 cc = u.get("cache_creation") or {}
@@ -310,7 +336,10 @@ for path in glob.glob(root + "/**/*.jsonl", recursive=True):
                     cost[0] += c
                     side = bool(d.get("isSidechain"))
                     write_usd = (w5m * pw5 + w1h * pw1) / 1e6
-                    rewrite = usage_analysis.is_rewrite(idle.get(key), v[2], side)
+                    if health:
+                        health[0] += c
+                        health[1] += write_usd if rewrite else 0
+                        health[2] += rewrite
                     for k in ("today", "last30") if t.date().isoformat() == today_iso else ("last30",):
                         an[k]["cost"] += c
                         an[k]["sub" if side else "main"] += c
@@ -797,6 +826,7 @@ def live_sessions():
                     f.seek(max(0, os.path.getsize(tp) - 1_500_000))
                     lines = f.read().decode("utf-8", "ignore").splitlines()[1:]
                 last_asst, pending, turn_started = None, {}, None
+                context = 0
                 # Background tasks come from an incremental scan of the whole transcript (a long session's launch
                 # line can be far before the tail read below).
                 scan = scan_background(tp)
@@ -817,6 +847,8 @@ def live_sessions():
                     content = (d.get("message") or {}).get("content")
                     if d.get("type") == "assistant":
                         last_asst = d["message"]
+                        if last_asst.get("model") != "<synthetic>":  # an error notice, not a request
+                            context = usage_analysis.context_tokens(last_asst.get("usage")) or context
                         for b in content or []:
                             if isinstance(b, dict) and b.get("type") == "tool_use":
                                 pending[b.get("id")] = b
@@ -872,7 +904,7 @@ def live_sessions():
                 task.pop("script", None)
                 bg_tasks.append(task)
             out.append({"title": display_title(meta.get("title")), "state": state, "ask": ask[:80], "bg": bg_n,
-                        "bg_kinds": kinds,
+                        "bg_kinds": kinds, "context": context if found else 0,  # tokens the last request sent
                         # When the turn now running (or last run) began: your last prompt in the transcript tail.
                         "turn_started": datetime.datetime.fromisoformat(turn_started.replace("Z", "+00:00")).astimezone()
                         .isoformat(timespec="minutes") if found and turn_started else None,
@@ -1115,6 +1147,7 @@ if os.path.isdir(widget_dir):
         "models_today": sorted(([k, round(v[0], 2), v[1]] for k, v in an_models.items()), key=lambda x: -x[1]),
         "top_session_usd": round(max(an_sessions.values(), default=0), 2),
         "cycles": usage_analysis.weekly_cycles(an_hours, weekly.get("resets"), start30, now),
+        "health": usage_analysis.cache_health(an_health, week_days),
     }
     with_text = os.path.exists(os.path.join(widget_dir, TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)
     codex_with_text = os.path.exists(os.path.join(widget_dir, CODEX_TEXT_FLAG)) or os.path.exists(MAC_TEXT_FLAG)

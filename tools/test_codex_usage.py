@@ -78,10 +78,12 @@ for line in sys.stdin:
     if o.get("id") == 1:
         print(json.dumps({"id": 1, "result": {}}), flush=True)
     elif o.get("id") == 2:
-        print("not json", flush=True)
+        if mode != "burst":
+            print("not json", flush=True)
         lim = {"limitId": "codex", "primary": {"usedPercent": 64, "windowDurationMins": 300, "resetsAt": 2000000000},
                "secondary": {"usedPercent": 14, "windowDurationMins": 10080, "resetsAt": 2000500000}}
-        print(json.dumps({"id": 2, "result": {"rateLimits": lim, "rateLimitsByLimitId": {"codex": lim},
+        noise = "not json\n" if mode == "burst" else ""  # the noise and the answer in one write
+        print(noise + json.dumps({"id": 2, "result": {"rateLimits": lim, "rateLimitsByLimitId": {"codex": lim},
               "rateLimitResetCredits": {"credits": [{"id": "SECRET-ID", "status": "available", "expiresAt": 1797112972, "title": "x"},
                                                     {"id": "used", "status": "redeemed", "expiresAt": 1}]}}}), flush=True)
 """
@@ -147,6 +149,17 @@ class T(unittest.TestCase):
         finally:
             os.environ["USAGE_WIDGET_CODEX_LIVE"] = "0"
         self.assertEqual(cu.official_limits(timeout=2, codex="/bin/true"), (None, None))  # switched off
+
+    def test_official_limits_lines_arriving_together(self):
+        """Two lines in one pipe read: the second one must not be left waiting in a buffer until the timeout."""
+        os.environ["USAGE_WIDGET_CODEX_LIVE"] = "1"
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                rl, cr = cu.official_limits(timeout=10, codex=self.fake_codex(d, "burst"))
+                self.assertIsNotNone(rl)
+                self.assertEqual((rl[1]["used_percent"], rl[2]["used_percent"], cr["available"]), (64, 14, 1))
+        finally:
+            os.environ["USAGE_WIDGET_CODEX_LIVE"] = "0"
 
     def test_bad_lines_do_not_crash(self):
         recs, rl = cu.parse_session(bad_lines())

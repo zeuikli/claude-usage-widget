@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.23.2";
+const VERSION = "2026.12.24";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -507,6 +507,9 @@ function minText(m) {
 function bgKindText(kinds) {
   return ["workflow", "agent", "bash"].filter(t => kinds && kinds[t] > 0).map(t => BG_KIND[t] + " " + kinds[t]).join("・");
 }
+// 「情境 23 萬」 when the session's last request sent more than 200,000 tokens; "" below that (and for older exports).
+const BIG_CONTEXT = 200000;
+function contextText(x) { return x.context > BIG_CONTEXT ? "情境 " + Math.round(x.context / 10000) + " 萬" : ""; }
 function sessionCard(w, x, width, withAsk) {
   const st = STATE[x.state] || [x.state, C.dim];
   const c = w.addStack();
@@ -524,6 +527,7 @@ function sessionCard(w, x, width, withAsk) {
   // A long title gives way (slight shrink, then …) so the state on the right always shows.
   label(r, x.title, S(11, 13), C.text).minimumScaleFactor = 0.85;
   r.addSpacer();
+  if (contextText(x)) { label(r, contextText(x), S(9, 11), C.warn, "bold"); r.addSpacer(gap(S(4, 6))); }
   label(r, st[0], S(10, 12), st[1], "bold");
   if (x.bg > 0) {
     r.addSpacer(gap(S(4, 6)));
@@ -2267,11 +2271,47 @@ function savingsBlock(w, d) {
   lines.forEach(t => { label(w, "・" + t, 10, C.text).lineLimit = 1; });
 }
 
-// ---- 分析：錢花在哪（API 估價）：今天的拆分、子代理快取過期重寫、最近幾個每週額度週期 ----
+// ---- 分析：錢花在哪（API 估價）：今天的拆分、快取過期重寫、近 7 天快取健康、最近幾個每週額度週期 ----
+function usd1(n) { return n == null ? "—" : "$" + (n >= 100 ? Math.round(n) : n.toFixed(1)); }
+// Rows of [agent type, rewrite $ per $100 or null, $ spent] under a heading row. Drawn, so every row has the same height.
+function healthTable(rows, w, rowH) {
+  const dc = newImage(w, rowH * (rows.length + 1)), costW = 48, rateW = 44, nameW = w - costW - rateW;
+  const short = n => n.length > 18 ? n.slice(0, 17) + "…" : n;
+  [["代理類型", "每 $100", "花費"], ...rows.map(([n, v, c]) => [short(n), v == null ? "樣本不足" : usd1(v), usd(c)])].forEach((cols, i) => {
+    const y = i * rowH + (rowH - 12.5) / 2;
+    dc.setFont(Font.systemFont(i ? 10 : 9));
+    dc.setTextColor(Color.gray());
+    dc.setTextAlignedLeft();
+    dc.drawTextInRect(cols[0], new Rect(0, y, nameW - 4, rowH));
+    dc.setTextAlignedRight();
+    dc.drawTextInRect(cols[2], new Rect(w - costW, y, costW, rowH));
+    if (i && rows[i - 1][1] != null) dc.setTextColor(C.actual);
+    dc.drawTextInRect(cols[1], new Rect(nameW, y, rateW, rowH));
+  });
+  return dc.getImage();
+}
+// Large only. 過期重寫 = the request came after the cache lifetime and read less than half of its context from the cache.
+function healthBlock(w, h, cw) {
+  const days = h.daily || [], rates = days.map(x => x[2] || 0);
+  label(w, "快取健康（近 7 天）", 12, C.dim, "bold");
+  w.addSpacer(gap(2));
+  label(w, "命中率 " + (h.hit == null ? "—" : h.hit + "%") + "・每 $100 花費中過期重寫 " + usd1(h.per100), 10, C.text);
+  w.addSpacer(gap(3));
+  const rows = (h.main ? [h.main] : []).concat((h.types || []).slice(0, shortLarge() ? 2 : 4));
+  const rowH = 13, tw = Math.floor(cw * 0.66), bw = cw - tw - 12;
+  const r = w.addStack();
+  addImg(r, healthTable(rows, tw, rowH), tw, rowH * (rows.length + 1));
+  r.addSpacer(12);
+  const c = r.addStack();
+  c.layoutVertically();
+  label(c, "每日，最高 " + usd1(Math.max(...rates, 0)), 9, C.dim);
+  const bh = Math.max(10, rowH * (rows.length + 1) - 26);
+  if (days.length) addImg(c, labeledBars(rates, C.cache, bw, bh, [[0, md(days[0][0])], [days.length - 1, md(days[days.length - 1][0])]], days.length - 1), bw, bh + 12);
+}
 function analysisPage(w, d, family) {
   const a = d.analysis;
   if (!a) return oldData(w, "Claude 分析", d, "這次沒有分析資料（Mac 需要較新的匯出程式）");
-  const t = a.today, m = a.last30;
+  const t = a.today, m = a.last30, h = a.health; // 有快取健康時版面改緊湊
   const share = (x, total) => total ? Math.round(x / total * 100) + "%" : "0%";
   const rewrite = "快取過期重寫 " + usd(t.rewrite_usd) + "・" + t.rewrite_n + " 次";
   if (family === "small") {
@@ -2287,7 +2327,7 @@ function analysisPage(w, d, family) {
   }
   const cw = contentWidth();
   header(w, d, "Claude 分析（API 估價）");
-  w.addSpacer(gap(family === "large" ? 10 : 6));
+  w.addSpacer(gap(family === "large" && !h ? 10 : 6));
   tiles(w, [
     ["今天", usd(t.cost), "近 30 天 " + usd(m.cost), C.actual],
     ["子代理", share(t.sub, t.cost), usd(t.sub), C.actual],
@@ -2302,21 +2342,23 @@ function analysisPage(w, d, family) {
     w.addSpacer();
     return;
   }
-  w.addSpacer(gap(8));
+  w.addSpacer(gap(h ? 6 : 8));
   label(w, "今天各模型", 12, C.dim, "bold");
-  w.addSpacer(gap(4));
-  const ml = models.slice(0, shortLarge() ? 3 : 4);
-  if (ml.length) addImg(w, rankBars(ml, cw, 15, 96, usd, 11), cw, 15 * ml.length);
+  w.addSpacer(gap(h ? 2 : 4));
+  const bar = h ? 14 : 15;
+  const ml = models.slice(0, h ? 2 : shortLarge() ? 3 : 4);
+  if (ml.length) addImg(w, rankBars(ml, cw, bar, 96, usd, 11), cw, bar * ml.length);
   else label(w, "今天還沒有回覆", 11, C.dim);
-  w.addSpacer(gap(5));
-  label(w, "寫快取 " + usd(t.write) + "・讀快取 " + usd(t.read) + "・輸出 " + usd(t.output), 10, C.text);
+  w.addSpacer(gap(h ? 3 : 5));
+  if (!h || !shortLarge()) label(w, "寫快取 " + usd(t.write) + "・讀快取 " + usd(t.read) + "・輸出 " + usd(t.output), 10, C.text);
   label(w, "最大的一個 session " + share(a.top_session_usd, t.cost) + "・30 天重寫 " + usd(m.rewrite_usd), 10, C.text);
-  const cy = (a.cycles || []).slice(shortLarge() ? -2 : -4).reverse().map(([day, v, , current]) => [md(day) + (current ? " 起（本週）" : " 起"), v]);
-  if (cy.length) {
-    w.addSpacer(gap(8));
+  if (h) { w.addSpacer(gap(6)); healthBlock(w, h, cw); }
+  const cy = (a.cycles || []).slice(h || shortLarge() ? -2 : -4).reverse().map(([day, v, , current]) => [md(day) + (current ? " 起（本週）" : " 起"), v]);
+  if (cy.length && !(h && shortLarge())) {
+    w.addSpacer(gap(h ? 6 : 8));
     label(w, "每週額度週期", 12, C.dim, "bold");
-    w.addSpacer(gap(4));
-    addImg(w, rankBars(cy, cw, 15, 96, usd, 11), cw, 15 * cy.length);
+    w.addSpacer(gap(h ? 2 : 4));
+    addImg(w, rankBars(cy, cw, bar, 96, usd, 11), cw, bar * cy.length);
   }
   w.addSpacer();
 }
