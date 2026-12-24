@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.24";
+const VERSION = "2026.12.24.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");
@@ -701,14 +701,14 @@ function codexPlanPage(w, d, family) {
   if (family !== "small") {
     w.addSpacer(gap(6));
     label(w, why, 11, C.text);
-    label(w, "官方未公布各方案倍率，只依撞上限判斷：週高峰達 80% 或一週撞 3 次 5 小時上限才建議升級。", 9, C.dim);
+    label(w, "官方未公布各方案倍率，只依撞上限判斷：週高峰達 80% 或一週撞 3 次 5 小時上限才建議升級。", 9, C.dim).lineLimit = 3;
   }
   if (family === "large") {
     w.addSpacer(gap(8));
     ["Plus $20：5 小時＋每週上限", "Pro $100／$200／$500：只有每週上限"].forEach(t => label(w, t, 11, C.text));
   }
   w.addSpacer();
-  if (family === "small") label(w, why, 9, C.dim);
+  if (family === "small") label(w, why, 9, C.dim).lineLimit = 2;
 }
 
 function handoffTail(L, h) {

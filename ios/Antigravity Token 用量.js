@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.24";
+const VERSION = "2026.12.24.1";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -472,14 +472,14 @@ function planPage(w, data, family) {
   const cost = data.antigravity.cost_usd || {}, v = "$" + Math.round(cost.last30 || 0).toLocaleString("en-US");
   header(w, data, family === "small" ? "方案" : "Antigravity 方案");
   w.addSpacer(6);
-  label(w, "沒有額度資料，無法判斷", 11, C.dim, "bold");
+  label(w, "沒有額度資料，無法判斷", 11, C.dim, "bold").lineLimit = 2;
   label(w, "撞上限再升級", family === "small" ? 18 : 24, C.text, "round");
   label(w, "近 30 天 API 估價 " + v, 11, C.dim);
   if (family !== "small") {
     w.addSpacer(8);
     ["Free $0：基本額度，每週重置", "AI Pro $19.99：每 5 小時重置，每週上限較高", "AI Ultra $99.99 起：最高額度"].forEach(t => label(w, t, 11, C.text));
   }
-  if (family === "large") { w.addSpacer(8); label(w, "官方未公布各方案的數字倍率；估價是用量換算 API 牌價，不是帳單。", 9, C.dim); }
+  if (family === "large") { w.addSpacer(8); label(w, "官方未公布各方案的數字倍率；估價是用量換算 API 牌價，不是帳單。", 9, C.dim).lineLimit = 3; }
   w.addSpacer();
 }
 

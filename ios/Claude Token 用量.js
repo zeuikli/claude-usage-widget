@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.24";
+const VERSION = "2026.12.24.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2413,7 +2413,7 @@ function planPage(w, d, family) {
   const a = planAdvice(d), cw = widgetWidths()[1] - 28;
   header(w, d, family === "small" ? "方案" : "Claude 方案建議");
   w.addSpacer(gap(6));
-  if (!a) { label(w, "需要每週額度資料（Mac 端的 claude /usage）", 11, C.dim); w.addSpacer(); return; }
+  if (!a) { label(w, "需要每週額度資料（Mac 端的 claude /usage）", 11, C.dim).lineLimit = 3; w.addSpacer(); return; }
   const basis = a.weeks ? "依最近 " + a.weeks + " 個完整週期的最高值" : "暫估：依本週推算，滿一個完整週期後較準";
   const tone = a.rec.usd > a.cur.usd ? C.warn : C.good;
   if (family === "small") {
@@ -2438,7 +2438,7 @@ function planPage(w, d, family) {
   w.addSpacer(gap(8));
   if (a.five !== null) label(w, "5 小時額度：目前 " + a.five + "%（此帳號仍有這個上限）", 11, limitColor(a.five));
   if (a.promo) label(w, "加倍用量優惠中，百分比比平常低。", 9, C.warn);
-  label(w, basis + "。留兩成餘裕；模型別的週上限未計。", 9, C.dim);
+  label(w, basis + "。留兩成餘裕；模型別的週上限未計。", 9, C.dim).lineLimit = 3;
   w.addSpacer();
 }
 
