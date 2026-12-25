@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25.5";
+const VERSION = "2026.12.25.6";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1638,6 +1638,7 @@ async function settingsPage(data) {
     action("目前 " + VERSION + (MEMO.latest ? "・GitHub 最新 " + MEMO.latest : ""), "點一下立刻檢查", async () => {
       await checkUpdate(); writeJSON(STATE_PATH, MEMO); });
     if (hasUpdate()) action("更新到 " + MEMO.latest, "從 GitHub 下載新版取代這個腳本與頁面副本", forceUpdate, true);
+    action("強制重新下載資料", "向 iCloud 重要求用量資料，最多等 30 秒，列出各檔時間", redownloadReport);
     action("強制更新（重新下載最新腳本）", "不看版本號，直接從 GitHub 覆蓋這個腳本與所有頁面副本", forceUpdate, true);
     t.reload();
   }
@@ -2486,6 +2487,40 @@ function newWidget() {
   w.setPadding(12, 14, 12, 14);
   w.refreshAfterDate = nextRefresh(null);
   return w;
+}
+
+// 「強制重新下載資料」：Scriptable cannot make iCloud drop an old local copy, so ask again for a while and report
+// honestly what arrived. A file counts as fresh when the Mac wrote it within the last 15 minutes.
+const DATA_FILES = ["claude-usage.json", "claude-transcripts.json", "codex-usage.json", "codex-transcripts.json", "antigravity-usage.json"];
+const FRESH_MS = 15 * 60000;
+async function redownload(seconds, pause) {
+  const wait = pause || (() => new Promise(r => Timer.schedule(1000, false, r)));
+  const dir = fm.documentsDirectory(), files = DATA_FILES.map(n => ({ name: n, path: fm.joinPath(dir, n), at: null, downloaded: false }));
+  const read = x => {
+    try { x.downloaded = fm.isFileDownloaded(x.path);
+      const d = x.downloaded && JSON.parse(fm.readString(x.path) || "null");
+      x.at = (d && d.generated) || null; } catch (e) { x.at = null; }
+  };
+  const fresh = x => x.at && Date.now() - new Date(x.at).getTime() < FRESH_MS;
+  for (let i = 0; i < seconds; i++) {
+    const due = files.filter(x => fm.fileExists(x.path) && !fresh(x));
+    if (!due.length) break;
+    // Not awaited one by one: a file that never arrives would hold up the others.
+    due.forEach(x => fm.downloadFileFromiCloud(x.path).catch(() => {}));
+    await wait();
+    due.forEach(read);
+  }
+  files.forEach(read);
+  return files.filter(x => fm.fileExists(x.path)).map(x => ({ name: x.name, at: x.at, downloaded: x.downloaded, fresh: !!fresh(x) }));
+}
+async function redownloadReport() {
+  const rows = await redownload(30), old = rows.filter(x => !x.fresh);
+  const a = new Alert();
+  a.title = old.length ? "還有 " + old.length + " 個檔案是舊的" : "資料都是新的";
+  a.message = rows.map(x => (x.fresh ? "✓ " : "✗ ") + x.name + "　" + (x.at ? shortTime(x.at) : x.downloaded ? "讀不到時間" : "尚未下載")).join("\n")
+    + (old.length ? "\n\niCloud 還沒把新版傳到這支手機：改用 Wi-Fi、確認行動服務裡的 iCloud 雲碟已開，或在「檔案」把 Scriptable 資料夾設成保留下載項目。Mac 睡眠時資料也不會更新。" : "\n\n回主畫面點小工具的 ↻。");
+  a.addAction("好");
+  await a.present();
 }
 
 // iCloud may hand back nothing while the Mac is rewriting the file or the copy is not downloaded yet,
