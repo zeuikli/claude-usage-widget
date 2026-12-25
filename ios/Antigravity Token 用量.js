@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.25.1";
+const VERSION = "2026.12.25.2";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -129,8 +129,35 @@ function shortTime(iso) {
 function md(day) {
   return String(day || "").slice(5).replace("-", "/").replace(/^0/, "").replace("/0", "/");
 }
+// Widget sizes (pt) on the device, from Apple's Human Interface Guidelines (widgets → Specifications), keyed by the
+// screen's short side: [small, medium width]. Large has the medium width. iPad uses the on-device sizes, not the
+// bigger "canvas" ones. A 402 pt iPhone (17 Pro) is not in the table; its 169 / 360 were measured on the phone.
+const PHONE_SIZES = [[320, 141, 292], [360, 155, 329], [375, 148, 321, 667], [375, 155, 329], [390, 158, 338],
+  [393, 158, 338], [402, 169, 360], [414, 159, 348, 736], [414, 169, 360], [428, 170, 364], [430, 170, 364], [440, 170, 364]];
+const PAD_SIZES = [[744, 120, 260], [768, 120, 260], [810, 124, 272], [820, 136, 300], [834, 132, 288, 1112],
+  [834, 136, 300], [954, 162, 350], [970, 162, 350], [1024, 160, 356], [1192, 188, 412]];
+// Mac: the guidelines give no table; a widget there is never narrower than this, so content always fits.
+const MAC_SIZE = [158, 329];
+function widgetWidths() {
+  const ss = Device.screenSize(), sw = Math.min(ss.width, ss.height), sh = Math.max(ss.width, ss.height);
+  const sys = String((Device.systemName && Device.systemName()) || "").toLowerCase();
+  if (sys.includes("mac")) return MAC_SIZE;
+  const table = Device.isPad && Device.isPad() ? PAD_SIZES : sw >= 700 ? null : PHONE_SIZES;
+  if (!table) return MAC_SIZE;  // an iPad-sized screen that is not an iPad: an iPad app on a Mac
+  // A row with a 4th value is for that exact screen (same width, other height); otherwise the closest row at or below.
+  const exact = table.find(r => r[3] && r[0] === Math.round(sw) && Math.abs(r[3] - sh) < 2);
+  if (exact) return [exact[1], exact[2]];
+  let best = table[0];
+  for (const r of table) if (r[0] <= sw && !r[3]) best = r;
+  return [best[1], best[2]];
+}
+// Text follows the widget's real size (the layouts were drawn for 338×354); PLAN_ZOOM fills the sparse plan page.
+let FONT_K = 1;
+const GROW_MAX = 1.15, PLAN_ZOOM = 1.3;
+
 function label(stack, text, size, color, weight) {
   const t = stack.addText(String(text));
+  size = Math.round(size * FONT_K * 2) / 2;
   t.font = weight === "round" ? Font.boldRoundedSystemFont(size)
     : weight === "bold" ? Font.boldSystemFont(size)
     : Font.systemFont(size);
@@ -469,10 +496,11 @@ function pageFromName() {
 // ---- 方案建議（Antigravity）：本機紀錄沒有額度百分比，只能列出方案與用量價值 ----
 // 價格取自 antigravity.google/pricing（2026-12-23）：Free $0、Google AI Pro $19.99、Ultra $99.99 起。
 function planPage(w, data, family) {
+  if (family === "large") FONT_K *= PLAN_ZOOM;
   const cost = data.antigravity.cost_usd || {}, v = "$" + Math.round(cost.last30 || 0).toLocaleString("en-US");
   header(w, data, family === "small" ? "方案" : "Antigravity 方案");
   w.addSpacer(6);
-  label(w, "沒有額度資料，無法判斷", 11, C.dim, "bold").lineLimit = 2;
+  label(w, "沒有額度資料，無法判斷", 11, C.dim, "bold").lineLimit = 3;
   label(w, "撞上限再升級", family === "small" ? 18 : 24, C.text, "round");
   label(w, "近 30 天 API 估價 " + v, 11, C.dim);
   if (family !== "small") {
@@ -491,6 +519,10 @@ function pickPage(param) {
 }
 
 function build(page, data, family) {
+  const ww = widgetWidths(), big = family === "large" || family === "extraLarge";
+  const padLarge = big && Device.isPad && Device.isPad();
+  const fit = family === "small" ? ww[0] / 158 : Math.min(ww[1] / 338, big ? (padLarge ? ww[1] : ww[1] * 1.047) / 354 : ww[0] / 158);
+  FONT_K = String(family).startsWith("accessory") ? 1 : Math.max(0.72, Math.min(family === "small" ? 1 : GROW_MAX, fit));
   const w = new ListWidget();
   w.setPadding(12, 14, 12, 14);
   w.refreshAfterDate = new Date(Date.now() + 5 * 60 * 1000);

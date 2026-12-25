@@ -14,6 +14,7 @@ const path = fm.joinPath(fm.documentsDirectory(), "codex-usage.json");
 let BIG = false;
 // Text and spacing scale for widgets smaller than an iPhone's (iPad, Mac): set in build(), 1 on iPhone.
 let FONT_K = 1, SPACE_K = 1;
+const GROW_MAX = 1.15, PLAN_ZOOM = 1.3;  // PLAN_ZOOM: the large plan page has little on it
 const gap = n => Math.max(1, Math.round(n * SPACE_K));
 const S = (small, big) => BIG ? big : small;
 const C = {
@@ -30,7 +31,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25.1";
+const VERSION = "2026.12.25.2";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");
@@ -690,6 +691,7 @@ function codexPlanAdvice(d) {
     verdict: up ? "建議升級" : "維持目前方案" };
 }
 function codexPlanPage(w, d, family) {
+  if (family === "large") FONT_K *= PLAN_ZOOM;
   const a = hasCodex(d) && codexPlanAdvice(d);
   if (!a) return oldData(w, "Codex", d, "還沒有 Codex 額度資料");
   header(w, d, family === "small" ? "方案" : "Codex 方案建議");
@@ -1167,7 +1169,7 @@ function build(page, data, family) {
   const ww = widgetWidths(), padLarge = family === "large" && Device.isPad && Device.isPad();
   const fit = family === "small" ? ww[0] / 158
     : Math.min(ww[1] / 338, family === "large" ? (padLarge ? ww[1] : ww[1] * 1.047) / 354 : ww[0] / 158);
-  FONT_K = String(family).startsWith("accessory") ? 1 : Math.max(0.72, Math.min(1, fit));
+  FONT_K = String(family).startsWith("accessory") ? 1 : Math.max(0.72, Math.min(family === "small" ? 1 : GROW_MAX, fit));  // text also grows on a widget bigger than the design size
   SPACE_K = String(family).startsWith("accessory") ? 1 : Math.max(0.5, Math.min(1, fit) ** 2);
   const w = newWidget();
   if (!String(family).startsWith("accessory")) {
