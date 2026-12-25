@@ -31,7 +31,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25.4";
+const VERSION = "2026.12.25.5";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");

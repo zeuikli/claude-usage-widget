@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25.4";
+const VERSION = "2026.12.25.5";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2415,7 +2415,7 @@ function planAdvice(d, now) {
   const promo = now < PROMO_END + (full.length ? WEEK_MS : 0);
   const wait = (!full.length || promo) && rec.usd < cur.usd;
   if (wait) rec = cur;
-  return { rec, cur, wait, promo, five: five ? Math.round(fivePct) : null, weeks: full.length, basis, rows: plans.map(p => ({ plan: p, week: need / p.mult })) };
+  return { rec, cur, wait, promo, now: Math.round(pct), five: five ? Math.round(fivePct) : null, weeks: full.length, basis, rows: plans.map(p => ({ plan: p, week: need / p.mult })) };
 }
 function planVerdict(a) {
   return a.wait ? (a.promo ? "加倍優惠期間，先不降級" : "資料累積中，先不降級") : a.rec === a.cur ? "維持目前方案" : (a.rec.usd < a.cur.usd ? "可以降級，每月省 $" + (a.cur.usd - a.rec.usd) : "建議升級，每月加 $" + (a.rec.usd - a.cur.usd));
@@ -2433,17 +2433,17 @@ function planPage(w, d, family) {
     label(w, a.rec.name, 28, C.text, "round");
     label(w, "$" + a.rec.usd + "／月", 11, C.dim);
     w.addSpacer();
-    label(w, (a.weeks ? "" : "暫估・") + "目前 " + a.cur.name + " 每週約 " + Math.round(a.basis) + "%", 9, C.dim);
+    label(w, (a.weeks ? "" : "暫估・") + "本週目前 " + a.now + "%", 9, C.dim);
     return;
   }
   tiles(w, [["建議方案", a.rec.name, "$" + a.rec.usd + "／月", tone],
-            ["目前方案", a.cur.name, "每週約 " + Math.round(a.basis) + "%", C.actual],
+            ["目前方案", a.cur.name, "本週目前 " + a.now + "%", C.actual],
             ["近 30 天", usd(d.cost_usd || 0), "API 估價", C.cache]], cw, 17);
   w.addSpacer(gap(6));
   label(w, planVerdict(a), 11, tone, "bold");
   if (family === "medium") { label(w, basis, 9, C.dim); w.addSpacer(); return; }
   w.addSpacer(gap(8));
-  label(w, "同樣的用量，各方案每週用到", 12, C.dim, "bold");
+  label(w, "以每週 " + Math.round(a.basis) + "% 推算，各方案會用到", 12, C.dim, "bold");
   w.addSpacer(gap(3));
   a.rows.forEach(r => label(w, r.plan.name + " $" + r.plan.usd + "：約 " + Math.round(r.week) + "%" + (r.week > 100 ? "（不夠用）" : r.week > HEADROOM * 100 ? "（偏緊）" : ""),
     11, r.week > 100 ? C.bad : r.week > HEADROOM * 100 ? C.warn : C.text));
