@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.25.2";
+const VERSION = "2026.12.25.3";
 
 // ---------- 色彩與主題 ----------
 const C = {
@@ -505,7 +505,8 @@ function planPage(w, data, family) {
   label(w, "近 30 天 API 估價 " + v, 11, C.dim);
   if (family !== "small") {
     w.addSpacer(8);
-    ["Free $0：基本額度，每週重置", "AI Pro $19.99：每 5 小時重置，每週上限較高", "AI Ultra $99.99 起：最高額度"].forEach(t => label(w, t, 11, C.text));
+    const c = data.plan_catalog && data.plan_catalog.ultra ? data.plan_catalog : { free: 0, pro: 19.99, ultra: 99.99 };
+    ["Free $" + c.free + "：基本額度，每週重置", "AI Pro $" + c.pro + "：每 5 小時重置，每週上限較高", "AI Ultra $" + c.ultra + " 起：最高額度"].forEach(t => label(w, t, 11, C.text));
   }
   if (family === "large") { w.addSpacer(8); label(w, "官方未公布各方案的數字倍率；估價是用量換算 API 牌價，不是帳單。", 9, C.dim).lineLimit = 3; }
   w.addSpacer();

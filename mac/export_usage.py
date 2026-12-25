@@ -1181,6 +1181,18 @@ if os.path.isdir(widget_dir):
     elif os.path.exists(text_path):
         os.remove(text_path)
     signal.alarm(0)
+    # Plan lists from the official pages, at most once a day each (see usage_analysis.load_plan_catalog).
+    fetch = os.environ.get("USAGE_WIDGET_PRICE_FETCH", "1") != "0"
+    summary["plan_catalog"] = usage_analysis.load_plan_catalog("claude", now, fetch=fetch)
+    cx_plans, cx_plan = None, {}
+    if cx:
+        cx_plans = usage_analysis.load_plan_catalog("codex", now, fetch=fetch)
+        try:
+            found = codex_usage.subscribed_plan(cx_plans)
+            cx_plan = {"plan": found} if found else {}
+        except Exception as e:  # the plan is optional; the rest of the Codex file is still written
+            print("codex plan failed:", repr(e)[:200], file=sys.stderr)
+    ag_plans = usage_analysis.load_plan_catalog("antigravity", now, fetch=fetch) if ag else None
     # Written in place by the LaunchAgent. Under launchd, opening or renaming onto an iCloud Drive file
     # that another process (an interactive shell) created blocks indefinitely, so only the agent writes it;
     # the alarm turns such a hang into a failed run instead of a stuck job.
@@ -1195,7 +1207,7 @@ if os.path.isdir(widget_dir):
     if cx:
         with open(cx_path, "w") as f:
             json.dump({"generated": summary["generated"], "heartbeat": summary.get("heartbeat"), "codex": cx,
-                       "transcript_text": codex_with_text}, f, ensure_ascii=False)
+                       "transcript_text": codex_with_text, "plan_catalog": cx_plans, **cx_plan}, f, ensure_ascii=False)
     elif os.path.exists(cx_path):
         os.remove(cx_path)
     if codex_with_text and cx:
@@ -1207,7 +1219,7 @@ if os.path.isdir(widget_dir):
     ag_path = os.path.join(widget_dir, "antigravity-usage.json")
     if ag:
         with open(ag_path, "w") as f:
-            json.dump({"generated": summary["generated"], "heartbeat": summary.get("heartbeat"), "antigravity": ag}, f, ensure_ascii=False)
+            json.dump({"generated": summary["generated"], "heartbeat": summary.get("heartbeat"), "antigravity": ag, "plan_catalog": ag_plans}, f, ensure_ascii=False)
     elif os.path.exists(ag_path):
         os.remove(ag_path)
     signal.alarm(0)

@@ -30,7 +30,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25.2";
+const VERSION = "2026.12.25.3";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2373,9 +2373,14 @@ const PLANS = [{ name: "Pro", usd: 20, mult: 1, fiveCap: true }, { name: "Max", 
 const WEEK_MS = 7 * 86400000, HEADROOM = 0.8;
 // The plan the Mac read from your account wins over the manual setting, which only covers accounts it cannot read.
 function planUSD(d) { return (d && d.plan && d.plan.usd) || SETTINGS.planUSD || 100; }
+// The list the Mac reads from the official pricing page; the table above covers a Mac that has not read it.
+function plansOf(d) {
+  const c = d && d.plan_catalog && d.plan_catalog.plans;
+  return c && c.length === PLANS.length ? c.map(p => ({ name: p.name, usd: p.usd, mult: p.mult, fiveCap: p.name !== "Ultra" })) : PLANS;
+}
 function planAdvice(d, now) {
   now = now || Date.now();
-  const cur = PLANS.find(p => p.usd === planUSD(d)) || PLANS[1];
+  const plans = plansOf(d), cur = plans.find(p => p.usd === planUSD(d)) || plans[1];
   const limit = name => (d.limits || []).find(x => x.label === name);
   const week = limit("每週"), five = limit("5 小時");
   const end = week && week.resets ? new Date(week.resets).getTime() : 0;
@@ -2405,12 +2410,12 @@ function planAdvice(d, now) {
   const need = basis >= 100 ? Math.max(basis * cur.mult, cur.mult * 100) : basis * cur.mult;
   const need5 = cur.fiveCap ? fiveBasis * cur.mult : 0;   // Ultra publishes no 5-hour size to convert from
   const fits = p => need <= p.mult * 100 * HEADROOM && (!p.fiveCap || need5 <= p.mult * 100 * HEADROOM);
-  let rec = PLANS.find(fits) || PLANS[PLANS.length - 1];
+  let rec = plans.find(fits) || plans[plans.length - 1];
   // A guess from part of a week never argues for a cheaper plan.
   const promo = now < PROMO_END + (full.length ? WEEK_MS : 0);
   const wait = (!full.length || promo) && rec.usd < cur.usd;
   if (wait) rec = cur;
-  return { rec, cur, wait, promo, five: five ? Math.round(fivePct) : null, weeks: full.length, basis, rows: PLANS.map(p => ({ plan: p, week: need / p.mult })) };
+  return { rec, cur, wait, promo, five: five ? Math.round(fivePct) : null, weeks: full.length, basis, rows: plans.map(p => ({ plan: p, week: need / p.mult })) };
 }
 function planVerdict(a) {
   return a.wait ? (a.promo ? "加倍優惠期間，先不降級" : "資料累積中，先不降級") : a.rec === a.cur ? "維持目前方案" : (a.rec.usd < a.cur.usd ? "可以降級，每月省 $" + (a.cur.usd - a.rec.usd) : "建議升級，每月加 $" + (a.rec.usd - a.cur.usd));

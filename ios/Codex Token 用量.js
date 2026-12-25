@@ -31,7 +31,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25.2";
+const VERSION = "2026.12.25.3";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "codex-usage-state.json");
@@ -675,6 +675,10 @@ function codexRecordRow(w, x, width, big) {
 
 // ---- 方案建議（Codex）：OpenAI 沒公布各方案的倍率，只看有沒有撞到上限 ----
 // 價格與限制取自 learn.chatgpt.com/docs/pricing、help.openai.com（2026-12-23）：Plus $20 有 5 小時與每週上限，Pro $100 起只有每週上限。
+function codexPrices(d) {
+  const c = d && d.plan_catalog;
+  return c && c.plus && c.pro && c.pro.length ? c : { plus: 20, pro: [100, 200, 500] };
+}
 function codexPlanAdvice(d) {
   const week = codexLimit(d, "weekly"), five = codexLimit(d, "five_hour");
   if (!week) return null;
@@ -685,10 +689,14 @@ function codexPlanAdvice(d) {
   if (five && limitPct(five) >= 100 && !log.hits.includes(String(five.resets).slice(0, 13))) log.hits.push(String(five.resets).slice(0, 13));
   log.hits = log.hits.filter(h => new Date(h + ":00:00Z").getTime() > Date.now() - 7 * 86400000);
   writeJSON(STATE_PATH, MEMO);
-  const peak = Math.max(...Object.values(log.weeks)), hits = log.hits.length, plus = !!five;
-  const up = plus && (peak >= 80 || hits >= 3);
-  return { plus, peak, hits, up, name: up || !plus ? "Pro" : "Plus", price: up ? "$100 起／月" : plus ? "$20／月" : "$100 起／月",
-    verdict: up ? "建議升級" : "維持目前方案" };
+  const peak = Math.max(...Object.values(log.weeks)), hits = log.hits.length;
+  // d.plan is what Codex itself last reported; without it, a 5-hour limit means Plus.
+  const mine = d.plan || { name: five ? "Plus" : "Pro", usd: null }, prices = codexPrices(d);
+  const plus = mine.name !== "Pro", up = plus && (peak >= 80 || hits >= 3);
+  const name = up ? (mine.name === "Plus" ? "Pro" : "Plus") : mine.name;
+  const price = up ? (name === "Pro" ? "$" + prices.pro[0] + " 起／月" : "$" + prices.plus + "／月")
+    : mine.usd != null ? "$" + mine.usd + "／月" : name === "Pro" ? "$" + prices.pro[0] + " 起／月" : "";
+  return { plus, peak, hits, up, name, price, verdict: up ? "建議升級" : "維持目前方案" };
 }
 function codexPlanPage(w, d, family) {
   if (family === "large") FONT_K *= PLAN_ZOOM;
@@ -707,7 +715,7 @@ function codexPlanPage(w, d, family) {
   }
   if (family === "large") {
     w.addSpacer(gap(8));
-    ["Plus $20：5 小時＋每週上限", "Pro $100／$200／$500：只有每週上限"].forEach(t => label(w, t, 11, C.text));
+    ["Plus $" + codexPrices(d).plus + "：5 小時＋每週上限", "Pro $" + codexPrices(d).pro.join("／$") + "：只有每週上限"].forEach(t => label(w, t, 11, C.text));
   }
   w.addSpacer();
   if (family === "small") label(w, why, 9, C.dim).lineLimit = 2;

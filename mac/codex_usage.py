@@ -215,6 +215,48 @@ def official_limits(timeout=20, codex=None):
     return [time.time(), slot.get("five_hour"), slot.get("weekly")], cr
 
 
+# ---- subscribed plan ----
+# rate_limits.plan_type -> name. "prolite" is the entry ($100) Pro tier; "pro" alone does not say which of the higher
+# tiers it is, so it has no price.
+PLAN_NAMES = {"free": "Free", "go": "Go", "plus": "Plus", "prolite": "Pro", "pro": "Pro", "team": "Team",
+              "business": "Business", "enterprise": "Enterprise", "edu": "Edu"}
+
+
+def subscribed_plan(catalog, root=None, max_files=50):
+    """{"name", "usd": number or None} from the newest rate_limits record that names a plan type, or None.
+    Only these two values leave the Mac."""
+    root = root or os.path.expanduser("~/.codex/sessions")
+    files = []
+    for p in glob.glob(os.path.join(root, "**", "rollout-*.jsonl*"), recursive=True):
+        try:
+            files.append((os.path.getmtime(p), p))
+        except OSError:
+            continue
+    best_at, best = 0, None
+    for mtime, p in sorted(files, reverse=True)[:max_files]:
+        if best_at >= mtime:  # no record in this or an older file can be newer
+            break
+        try:
+            with open_lines(p) as fh:
+                for line in fh:
+                    if '"plan_type":"' not in line or '"token_count"' not in line[:300]:
+                        continue
+                    try:
+                        d = json.loads(line)
+                        kind, at = d["payload"]["rate_limits"]["plan_type"], iso_s(d["timestamp"])
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        continue
+                    if at > best_at and isinstance(kind, str):
+                        best_at, best = at, kind
+        except (OSError, EOFError):
+            continue
+    if best not in PLAN_NAMES:
+        return None
+    pro = catalog.get("pro") or [None]
+    usd = {"free": 0, "plus": catalog.get("plus"), "prolite": pro[0]}.get(best)
+    return {"name": PLAN_NAMES[best], "usd": usd}
+
+
 # ---- prices ----
 def parse_openai_prices(md):
     """The Standard table of the pricing page -> ({model: {"in","out","cached","w30","long": {...} or None}}, long threshold).
