@@ -68,6 +68,14 @@ class T(unittest.TestCase):
         self.assertEqual(read("7am", dec), "2026-12-26T07:00")
         self.assertIsNone(read("next Friday", dec))
 
+    def test_subscription(self):
+        max20 = {"organizationType": "claude_max", "organizationRateLimitTier": "default_claude_max_20x", "emailAddress": "a@b.c"}
+        self.assertEqual(ua.subscription(max20), {"name": "Ultra", "usd": 200})
+        self.assertEqual(ua.subscription({"organizationRateLimitTier": "default_claude_max_5x"}), {"name": "Max", "usd": 100})
+        self.assertEqual(ua.subscription({"organizationType": "claude_pro"}), {"name": "Pro", "usd": 20})
+        self.assertIsNone(ua.subscription({"organizationType": "claude_team"}))
+        self.assertIsNone(ua.subscription(None))
+
 
 if __name__ == "__main__":
     unittest.main()

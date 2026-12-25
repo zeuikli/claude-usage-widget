@@ -405,6 +405,14 @@ def parse_usage_sources(text):
     return wins
 
 
+def subscribed_plan():
+    try:
+        with open(os.path.expanduser("~/.claude.json")) as f:
+            return usage_analysis.subscription(json.load(f).get("oauthAccount"))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def plan_limits():
     """5-hour and weekly plan limits, read with Claude Code's own /usage command.
 
@@ -1122,7 +1130,7 @@ if os.path.isdir(widget_dir):
                                        for k, v in speed.items() if len(v["e2e"]) >= 30), key=lambda x: -x[1])),
         "live": live_sessions(), "remote_sessions": remote[0], "agents": agent_counts(), "session_time": session_times(),
         "bg_tasks": sorted(bg_tasks, key=lambda t: t.get("started") or ""),
-        "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(),
+        "bg_recent": [{k: v for k, v in t.items() if k != "dir"} for t in sorted(bg_recent, key=lambda t: t["ended"], reverse=True)[:6]], "limits": plan_limits(), "plan": subscribed_plan(),
         "usage_sources": USAGE_SOURCES[0], "heartbeat": read_heartbeat(), "savings": read_savings()})
     weekly = next((x for x in summary["limits"] or [] if x.get("label") == "每週"), {})
     summary["analysis"] = {

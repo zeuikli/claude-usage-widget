@@ -151,7 +151,7 @@ Mac 匯出會逐段讀完整個對話紀錄（記住讀到哪裡，下次接著�
 
 把每則回覆的 token 照 API 牌價換算：輸入、輸出、快取讀取，以及快取寫入（5 分鐘 1.25 倍、1 小時 2 倍輸入價）。
 近 30 天、每日與各模型從逐字稿逐筆算；各月份用 `usage-daily.csv` 帳本（逐字稿刪掉後仍保留），帳本不分快取寫入的時效，
-所以用近 30 天的 1 小時寫入比例估。比較的訂閱月費在設定頁切換（Pro $20／Max $100／Max $200，預設 $100）。
+所以用近 30 天的 1 小時寫入比例估。比較的訂閱月費取 Mac 讀到的實際訂閱方案；抓不到時才用設定頁的值（$20／$100／$200，預設 $100）。
 
 這是「如果改用 API 付費要付多少」的估算，不是實際帳單：訂閱只收月費，用量看 5 小時與每週額度。只算這台 Mac 上 Claude Code 的紀錄，
 claude.ai 網頁、手機 App 與其他電腦的用量不在內。
@@ -176,7 +176,7 @@ Haiku 5.5 提示超過 10 萬 token 的請求依官方規則用較高的價格�
 | :-: | :-: | :-: |
 | <img src="docs/images/widgets/23-plan-small.png" width="170" alt="方案・小"> | <img src="docs/images/widgets/23-plan-medium.png" width="340" alt="方案・中"> | <img src="docs/images/widgets/23-plan-large.png" width="340" alt="方案・大"> |
 
-把每週額度的百分比換算成各方案會用到幾成，建議留有兩成餘裕的最便宜方案。目前方案取設定頁的月費；換方案後要滿一個完整週期才不再標「暫估」。倍率依 2026-12-23 的官方定價頁，模型別週上限未計。帳號仍有 5 小時上限時，大尺寸會列出；節慶加倍用量期間不建議降級。
+把每週額度的百分比換算成各方案會用到幾成，建議留有兩成餘裕的最便宜方案。目前方案取 Mac 從 Claude Code 帳號資料讀到的訂閱（抓不到時取設定頁的月費）；換方案後要滿一個完整週期才不再標「暫估」。倍率依 2026-12-23 的官方定價頁，模型別週上限未計。帳號仍有 5 小時上限時，大尺寸會列出；節慶加倍用量期間不建議降級。
 
 ### 來源
 
@@ -437,7 +437,7 @@ launchctl kickstart -k gui/$(id -u)/claude-usage-widget.export
 
 - 只讀本機檔案：`~/.claude/projects/**/*.jsonl`（token 數、時間、工具名稱、專案資料夾名稱，以及停止原因、思考時間、工具是否出錯、權限決定等統計欄位）、
   Claude Desktop 的 session 紀錄（標題、狀態）與 `remote-control-state.json`。**預設不讀對話內容**；只有在打開「同步對話文字」時（手機設定頁，或 Mac 上有 `~/.claude/token-usage/sync-text.on`），才讀各 session 紀錄最後 1.5 MB，把你和 Claude 最後 12 則文字、你最後 3 則指示與 Claude 最後一則長回覆（不含工具輸出），連同工作目錄與紀錄路徑寫進 iCloud 的 `claude-transcripts.json`；兩個開關都關掉後 Mac 會刪除。
-- 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結、子代理類型名稱（自訂代理的名稱，顯示在「分析」頁）。
+- 會寫進你自己 iCloud 的內容：用量數字、專案資料夾名稱、session 標題與它們的 Remote Control 連結、子代理類型名稱（自訂代理的名稱，顯示在「分析」頁）、訂閱方案名稱與月費。
   若標題或專案名稱敏感，分享截圖前請留意。
 - Codex：另讀 `~/.codex/sessions` 與 `~/.codex/archived_sessions` 的 `rollout-*.jsonl(.zst)`，只取 token 計數、時間、模型名稱與額度百分比；不輸出 cwd、專案名稱、session 標題或 prompt。每天向 `developers.openai.com` 讀一次公開牌價頁。「同步對話文字」開啟時才讀最新 8 個 Codex session 的訊息文字（不含工具輸出與系統文字），寫進獨立的 `codex-transcripts.json`（Claude 的對話文字在 `claude-transcripts.json`）；預設關閉。
 - Antigravity：另讀 `~/.gemini/antigravity/brain` 與 `~/.gemini/antigravity-cli/brain` 的 `transcript.jsonl`，只取模型名稱、token 數、回合數與時間戳；不輸出 prompt、思考文字、工具輸出或任何憑證，寫進獨立的 `antigravity-usage.json`。

@@ -85,3 +85,16 @@ def parse_reset(text, now):
             t = t.replace(year=now.year + 1)
         return t.astimezone().isoformat(timespec="minutes")
     return None
+
+
+TIER_PLANS = {"default_claude_max_20x": ("Ultra", 200), "default_claude_max_5x": ("Max", 100)}
+
+
+def subscription(account):
+    """The subscribed plan as {"name", "usd"}, from the account block Claude Code keeps in ~/.claude.json. Only these
+    two values leave the Mac. None when it is not a personal plan we know the price of."""
+    account = account or {}
+    plan = TIER_PLANS.get(account.get("organizationRateLimitTier"))
+    if not plan and account.get("organizationType") == "claude_pro":
+        plan = ("Pro", 20)
+    return {"name": plan[0], "usd": plan[1]} if plan else None

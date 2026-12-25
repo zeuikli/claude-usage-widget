@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.25";
+const VERSION = "2026.12.25.1";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -1347,7 +1347,7 @@ function speedPage(w, d, family) {
 function costPage(w, d, family) {
   const c = d.costs;
   if (!c || !c.daily) return oldData(w, "Claude 費用", d);
-  const total = d.cost_usd || 0, plan = SETTINGS.planUSD || 100;
+  const total = d.cost_usd || 0, plan = planUSD(d);
   const times = total / plan >= 10 ? Math.round(total / plan) : Math.round(total / plan * 10) / 10;
   const today = c.daily[c.daily.length - 1][1];
   const month = (c.months || []).find(x => x[0] === c.daily[c.daily.length - 1][0].slice(0, 7));
@@ -1627,7 +1627,7 @@ async function settingsPage(data) {
     toggle("refreshButton", "點標題列重新整理 ↻", "點小工具最上面那一列就地重畫，不必打開 Scriptable（iOS 17 以上）");
     action("主題：" + ({ default: "預設", warm: "暖橘漸層", night: "夜空" }[SETTINGS.theme] || "預設") + "（點一下切換）", null, () => {
       const order = ["default", "warm", "night"]; SETTINGS.theme = order[(order.indexOf(SETTINGS.theme) + 1) % order.length]; save(); });
-    action("費用頁比較的方案：$" + SETTINGS.planUSD + "／月（點一下切換 20／100／200）", "Pro $20、Max $100、Ultra $200", () => {
+    action("抓不到訂閱方案時的月費：$" + SETTINGS.planUSD + "／月（點一下切換 20／100／200）", "Pro $20、Max $100、Ultra $200", () => {
       const order = [20, 100, 200]; SETTINGS.planUSD = order[(order.indexOf(SETTINGS.planUSD) + 1) % order.length]; save(); });
     header("提醒事項與行事曆");
     toggle("weeklyReminder", "每週額度用到 " + SETTINGS.highAt + "% 時建提醒事項", "第一次會詢問提醒事項權限");
@@ -2243,7 +2243,7 @@ function overviewPage(w, d, family) {
   rows.forEach(x => { w.addSpacer(gap(5)); sessionCard(w, x, cw, false); });
   w.addSpacer(gap(10));
   if (costs && costs.daily) {
-    const plan = SETTINGS.planUSD || 100, total = d.cost_usd || 0;
+    const plan = planUSD(d), total = d.cost_usd || 0;
     tiles(w, [["今天", usd(today), "API 估價", C.actual], ["近 30 天", usd(total), "方案的 " + (Math.round(total / plan * 10) / 10) + " 倍", C.actual],
               top ? ["最大來源", top.pct + "%", sourceItem(top)[0], top.pct >= 80 ? C.warn : C.good] : ["快取省下", usd((d.cost_nocache_usd || 0) - total), "", C.cache]], cw, 17);
   }
@@ -2370,9 +2370,11 @@ function analysisPage(w, d, family) {
 const PROMO_END = Date.parse("2027-01-04T00:00:00Z");
 const PLANS = [{ name: "Pro", usd: 20, mult: 1, fiveCap: true }, { name: "Max", usd: 100, mult: 5, fiveCap: true }, { name: "Ultra", usd: 200, mult: 10, fiveCap: false }];
 const WEEK_MS = 7 * 86400000, HEADROOM = 0.8;
+// The plan the Mac read from your account wins over the manual setting, which only covers accounts it cannot read.
+function planUSD(d) { return (d && d.plan && d.plan.usd) || SETTINGS.planUSD || 100; }
 function planAdvice(d, now) {
   now = now || Date.now();
-  const cur = PLANS.find(p => p.usd === SETTINGS.planUSD) || PLANS[1];
+  const cur = PLANS.find(p => p.usd === planUSD(d)) || PLANS[1];
   const limit = name => (d.limits || []).find(x => x.label === name);
   const week = limit("每週"), five = limit("5 小時");
   const end = week && week.resets ? new Date(week.resets).getTime() : 0;
