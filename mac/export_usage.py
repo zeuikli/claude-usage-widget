@@ -437,23 +437,7 @@ def plan_limits():
         if not m:
             continue
         label = "5 小時" if m.group(1) == "session" else ("每週" if m.group(2) == "all models" else "每週 " + m.group(2))
-        resets = None
-        if m.group(4):
-            txt = m.group(4).strip()
-            for fmt_ in ("%b %d at %I:%M%p", "%b %d at %I%p", "%I:%M%p", "%I%p"):
-                try:
-                    t = datetime.datetime.strptime("%d %s" % (now.year, txt.replace("\u202f", " ")), "%Y " + fmt_)
-                except ValueError:
-                    continue
-                if "%b" in fmt_:
-                    if t.month < now.month - 6:
-                        t = t.replace(year=now.year + 1)
-                else:
-                    t = datetime.datetime.combine(now.date(), t.time())
-                    if t.time() < now.time():
-                        t += datetime.timedelta(days=1)
-                resets = t.astimezone().isoformat(timespec="minutes")  # the CLI prints the Mac's local time
-                break
+        resets = usage_analysis.parse_reset(m.group(4), now) if m.group(4) else None
         out.append({"label": label, "percent": int(m.group(3)), "resets": resets, "resets_text": m.group(4),
                     "source": "cli", "at": now.isoformat(timespec="minutes")})
     if not out:

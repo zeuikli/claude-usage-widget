@@ -10,7 +10,7 @@
 const fm = FileManager.iCloud();
 const path = fm.joinPath(fm.documentsDirectory(), "antigravity-usage.json");
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "antigravity-usage-settings.json");
-const VERSION = "2026.12.24.1";
+const VERSION = "2026.12.25";
 
 // ---------- 色彩與主題 ----------
 const C = {

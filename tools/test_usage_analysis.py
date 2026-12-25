@@ -55,6 +55,19 @@ class T(unittest.TestCase):
         self.assertEqual([(c[1], c[2], c[3]) for c in got], [(3.0, 30, False), (4.0, 40, False), (8.0, 80, True)])
         self.assertEqual(ua.weekly_cycles(hourly, None, at(1), at(22)), [])
 
+    def test_reset_times(self):
+        def read(text, now):
+            got = ua.parse_reset(text, datetime.datetime(*now).astimezone())
+            return got and got[:16]
+        dec = (2026, 12, 25, 8, 30)
+        self.assertEqual(read("Jan 1, 2027 at 4am", dec), "2027-01-01T04:00")  # the year is printed across New Year
+        self.assertEqual(read("Jan 2, 2027 at 3:30pm", dec), "2027-01-02T15:30")
+        self.assertEqual(read("Jan 1 at 4am", dec), "2027-01-01T04:00")
+        self.assertEqual(read("Dec 28 at 4am", dec), "2026-12-28T04:00")
+        self.assertEqual(read("3:20pm", dec), "2026-12-25T15:20")
+        self.assertEqual(read("7am", dec), "2026-12-26T07:00")
+        self.assertIsNone(read("next Friday", dec))
+
 
 if __name__ == "__main__":
     unittest.main()

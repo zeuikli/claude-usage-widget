@@ -29,7 +29,7 @@ const C = {
 };
 
 // ---------- 設定（存在 iCloud 的 Scriptable 資料夾，App 與小工具共用；在 App 裡執行腳本即可修改） ----------
-const VERSION = "2026.12.24.1";
+const VERSION = "2026.12.25";
 const REPO = "zeuikli/claude-usage-widget";
 const SETTINGS_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-settings.json");
 const STATE_PATH = fm.joinPath(fm.documentsDirectory(), "claude-usage-state.json");
@@ -2392,7 +2392,10 @@ function planAdvice(d, now) {
   const full = Object.entries(log.weeks).filter(([k, v]) => { const t = new Date(k).getTime();
     return t <= now && v.usd === cur.usd && log.since <= t - WEEK_MS && v.seen >= t - 86400000; }).slice(-4).map(x => x[1]);
   const done = Math.min(1, Math.max(0, 1 - (end - now) / WEEK_MS));
-  const basis = full.length ? Math.max(...full.map(x => x.pct)) : (done >= 0.25 ? pct / done : pct);
+  // Without a whole week yet, an earlier part-week on this plan is a floor: right after a reset this week's figure
+  // alone is near zero and would read as if a far cheaper plan were enough.
+  const past = Object.entries(log.weeks).filter(([k, v]) => new Date(k).getTime() <= now && v.usd === cur.usd).slice(-4).map(x => x[1].pct);
+  const basis = full.length ? Math.max(...full.map(x => x.pct)) : Math.max(done >= 0.25 ? pct / done : pct, ...past);
   const fiveBasis = Math.max(fivePct, ...full.map(x => x.five));
   if (!full.length && !live) return null;
   // At 100% the real demand is unknown and larger, so the current plan cannot be enough.
@@ -2414,7 +2417,7 @@ function planPage(w, d, family) {
   header(w, d, family === "small" ? "方案" : "Claude 方案建議");
   w.addSpacer(gap(6));
   if (!a) { label(w, "需要每週額度資料（Mac 端的 claude /usage）", 11, C.dim).lineLimit = 3; w.addSpacer(); return; }
-  const basis = a.weeks ? "依最近 " + a.weeks + " 個完整週期的最高值" : "暫估：依本週推算，滿一個完整週期後較準";
+  const basis = a.weeks ? "依最近 " + a.weeks + " 個完整週期的最高值" : "暫估：依本週與先前紀錄推算，滿一個完整週期後較準";
   const tone = a.rec.usd > a.cur.usd ? C.warn : C.good;
   if (family === "small") {
     label(w, planVerdict(a), 10, tone, "bold");

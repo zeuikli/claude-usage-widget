@@ -64,3 +64,24 @@ def weekly_cycles(hourly, resets_iso, since, now, keep=4):
                         sum(v[1] for v in rows), now < end])
         end = start
     return out[::-1]
+
+
+def parse_reset(text, now):
+    """「3:20pm」「Dec 28 at 4am」, or with the year once the reset falls in the next one: 「Jan 1, 2027 at 4am」.
+    The CLI prints the Mac's local time. None when the text is in none of these forms."""
+    txt = text.strip().replace("\u202f", " ")
+    for fmt_ in ("%b %d, %Y at %I:%M%p", "%b %d, %Y at %I%p", "%b %d at %I:%M%p", "%b %d at %I%p", "%I:%M%p", "%I%p"):
+        dated, yeared = "%b" in fmt_, "%Y" in fmt_
+        try:
+            t = (datetime.datetime.strptime(txt, fmt_) if yeared
+                 else datetime.datetime.strptime("%d %s" % (now.year, txt), "%Y " + fmt_))
+        except ValueError:
+            continue
+        if not dated:
+            t = datetime.datetime.combine(now.date(), t.time())
+            if t.time() < now.time():
+                t += datetime.timedelta(days=1)
+        elif not yeared and t.month < now.month - 6:
+            t = t.replace(year=now.year + 1)
+        return t.astimezone().isoformat(timespec="minutes")
+    return None
