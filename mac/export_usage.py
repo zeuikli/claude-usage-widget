@@ -429,7 +429,7 @@ def plan_limits():
         return desktop_limits()
     try:
         r = subprocess.run([claude, "-p", "/usage", "--no-session-persistence"], capture_output=True, text=True,
-                           timeout=90, cwd=os.path.expanduser("~/.claude/token-usage"))
+                           timeout=180, cwd=os.path.expanduser("~/.claude/token-usage"))
     except (OSError, subprocess.TimeoutExpired) as e:
         print("plan_limits:", e, file=sys.stderr)
         return recent_limits() or desktop_limits()
@@ -477,6 +477,8 @@ def recent_limits():
             at = datetime.datetime.fromisoformat(x["at"])
             if (now - at).total_seconds() > RECENT_S:
                 return []
+            if not x.get("resets") and x.get("resets_text"):  # saved by a version that could not read it
+                x["resets"] = usage_analysis.parse_reset(x["resets_text"], at)
             if x.get("resets") and datetime.datetime.fromisoformat(x["resets"]) <= now:
                 continue  # that window has reset since: its percentage is no longer true
             out.append(x)
